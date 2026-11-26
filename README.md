@@ -36,18 +36,18 @@ Trang quản trị: http://localhost:3000/admin
 
 | Module SRS | Trạng thái | Ở đâu |
 |---|---|---|
-| Đa ngôn ngữ vi/en (I18N) | ✅ Tự nhận Accept-Language, cookie, đường dẫn dịch theo ngôn ngữ (`/vi/ky-nang` ↔ `/en/skills`), Googlebot luôn nhận bản `/vi`, nút đổi ngôn ngữ giữ đúng trang | `src/proxy.ts`, `src/i18n/`, `messages/` |
-| Xác thực (AUTH) | ✅ Đăng ký/đăng nhập email, mật khẩu băm bcrypt, phiên lưu trong DB, giới hạn 3 thiết bị, giới hạn đăng nhập sai, lưu bằng chứng đồng ý điều khoản | `src/lib/auth.ts`, `src/app/actions.ts` |
-| Catalog skill / khóa học / tài nguyên | ✅ Danh sách, lọc, chi tiết, form điền biến ra câu lệnh hoàn chỉnh, tìm nhanh ⌘K có dấu/không dấu | `src/app/[locale]/…`, `src/lib/catalog.ts` |
-| Mua lẻ / combo / Pro | ✅ Mua lẻ chỉ mở đúng món, combo mở mọi thành phần, Pro mở thư viện Pro theo hạn, gia hạn cộng dồn | `src/lib/access-rules.ts` (có test) |
-| Thanh toán VietQR + SePay | ✅ QR tự sinh chuẩn NAPAS, trang chờ tự chuyển "thành công", webhook HMAC, chống xử lý trùng, chuyển thiếu, đơn hết hạn, hàng giao dịch chưa khớp | `src/lib/payments/`, `src/app/api/webhooks/sepay` |
+| Đa ngôn ngữ vi/en (I18N) | ✅ Tự nhận Accept-Language, cookie, đường dẫn dịch theo ngôn ngữ (`/vi/ky-nang` ↔ `/en/skills`), Googlebot luôn nhận bản `/vi`, nút đổi ngôn ngữ giữ đúng trang | `src/proxy.ts`, `src/shared/i18n/`, `messages/` |
+| Xác thực (AUTH) | ✅ Đăng ký/đăng nhập email, mật khẩu băm bcrypt, phiên lưu trong DB, giới hạn 3 thiết bị, giới hạn đăng nhập sai, lưu bằng chứng đồng ý điều khoản | `modules/identity` |
+| Catalog skill / khóa học / tài nguyên | ✅ Danh sách, lọc, chi tiết, form điền biến ra câu lệnh hoàn chỉnh, tìm nhanh ⌘K có dấu/không dấu | `modules/catalog` |
+| Mua lẻ / combo / Pro | ✅ Mua lẻ chỉ mở đúng món, combo mở mọi thành phần, Pro mở thư viện Pro theo hạn, gia hạn cộng dồn | `modules/access` (có test) |
+| Thanh toán VietQR + SePay | ✅ QR tự sinh chuẩn NAPAS, trang chờ tự chuyển "thành công", webhook HMAC, chống xử lý trùng, chuyển thiếu, đơn hết hạn, hàng giao dịch chưa khớp | `modules/payments`, `modules/commerce` |
 | Video | ✅ Nhúng YouTube (youtube-nocookie). ID video chỉ có trong trang khi người xem có quyền, kèm watermark email | `learn/[course]/[lesson]` |
-| Quản trị | ✅ Tổng quan doanh thu (trước/sau VAT), tạo/sửa skill song ngữ + giá, đơn hàng + duyệt tay, gán giao dịch chưa khớp, nhật ký thao tác | `src/app/admin/` |
-| SEO | ✅ Meta động, canonical, hreflang + x-default, sitemap đa ngôn ngữ, robots.txt, JSON-LD (Organization, Product, Course, FAQ, Breadcrumb) | `src/lib/seo.ts`, `sitemap.ts` |
-| Công cụ miễn phí "Có cần AI không?" | ✅ Chấm bằng luật, không tốn tiền gọi AI | `src/lib/need-ai.ts` |
+| Quản trị | ✅ Tổng quan doanh thu (trước/sau VAT), tạo/sửa skill song ngữ + giá, đơn hàng + duyệt tay, gán giao dịch chưa khớp, nhật ký thao tác | `modules/backoffice`, `src/app/admin/` |
+| SEO | ✅ Meta động, canonical, hreflang + x-default, sitemap đa ngôn ngữ, robots.txt, JSON-LD (Organization, Product, Course, FAQ, Breadcrumb) | `shared/lib/seo.ts`, `sitemap.ts` |
+| Công cụ miễn phí "Có cần AI không?" | ✅ Chấm bằng luật, không tốn tiền gọi AI | `modules/marketing` |
 | Responsive | ✅ Kiểm tra ở màn 360px, 375px và 1366px, không tràn ngang | |
 
-**Để giai đoạn sau** (đã có chỗ trong SRS): admin sửa khóa học/combo/bài học (hiện nhập qua `src/db/seed.ts`), đăng nhập Google, email giao dịch (Resend), đối soát định kỳ qua API SePay, hoàn tiền, mã giảm giá, trò chơi hóa, giới thiệu bạn bè, gói doanh nghiệp, thử thách 21 ngày.
+**Để giai đoạn sau** (đã có chỗ trong SRS): admin sửa khóa học/combo/bài học (hiện nhập qua `src/shared/db/seed.ts`), đăng nhập Google, email giao dịch (Resend), đối soát định kỳ qua API SePay, hoàn tiền, mã giảm giá, trò chơi hóa, giới thiệu bạn bè, gói doanh nghiệp, thử thách 21 ngày.
 
 ---
 
@@ -89,23 +89,32 @@ Nhớ đổi: `AUTH_SECRET`, mật khẩu admin, `NEXT_PUBLIC_SITE_URL`, `NEXT_P
 | Lệnh | Việc |
 |---|---|
 | `npm run dev` | Chạy chế độ phát triển |
-| `npm test` | Chạy test (quyền truy cập, chữ ký webhook, VietQR, công cụ "Có cần AI không?") |
-| `npm run typecheck` | Kiểm tra kiểu TypeScript |
-| `npx drizzle-kit generate` | Sinh file migration sau khi sửa `src/db/schema.ts` |
-| `npx tsx src/db/migrate.ts` | Áp migration (không xóa dữ liệu) |
+| `npm run check` | Kiểm tra kiểu + kiến trúc + toàn bộ test (chạy trước khi đẩy code) |
+| `npm test` | Test domain và use case (không cần database) |
+| `npm run lint:arch` | Kiểm tra quy tắc phụ thuộc giữa các tầng |
+| `npx drizzle-kit generate` | Sinh migration sau khi sửa `src/shared/db/schema.ts` |
+| `npm run db:migrate` | Áp migration (không xóa dữ liệu) |
 
-## 6. Cấu trúc thư mục
+## 6. Kiến trúc
+
+**Modular monolith + Clean Architecture**: chi tiết, sơ đồ và quy tắc xem [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ```
 src/
-  app/[locale]/        trang công khai (vi/en): skills, courses, pricing, bundles, resources, tools, cart, checkout, learn, account
-  app/admin/           trang quản trị (kiểm tra quyền ở máy chủ)
-  app/api/             webhook SePay, trạng thái đơn, tìm kiếm
-  db/                  schema Drizzle, migrate, seed (dữ liệu mẫu)
-  i18n/                cấu hình ngôn ngữ + đường dẫn bản địa hóa
-  lib/                 quyền truy cập, đơn hàng, thanh toán, SEO, catalog
-  components/          giao diện dùng chung
-messages/vi.json, en.json   chữ giao diện
-drizzle/               file migration SQL
-docs/                  SRS và kịch bản test mẫu
+  app/                    TẦNG TRÌNH BÀY: trang, route API, _shell (Header/Footer) – chỉ gọi service
+  modules/
+    identity/  access/  catalog/  commerce/  payments/  learning/  marketing/  backoffice/
+      domain/             quy tắc nghiệp vụ thuần (có test)
+      application/        use case + ports (interface)
+      infrastructure/     Drizzle repository, cookie, JWT, QR…
+      ui/                 component của module
+      index.ts            composition root (nối service ↔ repo)
+      actions.ts          server actions
+  shared/
+    config/ db/ i18n/ lib/ ui/ infrastructure/
+scripts/check-architecture.ts   kiểm tra 7 quy tắc phụ thuộc
+messages/vi.json, en.json       chữ giao diện
+drizzle/                        migration SQL
+docs/                           SRS, ARCHITECTURE.md
+.github/workflows/ci.yml        CI: typecheck → lint:arch → test → build
 ```

@@ -62,5 +62,25 @@ await ap.goto(B + '/vi/dang-nhap'); await ap.fill('input[name=email]', 'admin@wy
 await ap.waitForURL(/tai-khoan/); await ap.goto(B + '/admin'); await ap.screenshot({ path: 'admin.png', fullPage: true });
 const txt = await ap.textContent('body'); log('admin dashboard', txt.includes('19.000') ? 'có doanh thu 19.000đ' : '??');
 await ap.goto(B + '/admin/skills/new'); await ap.screenshot({ path: 'admin-skill.png' }); log('form tạo skill');
+
+// Giao dịch không có mã → vào hàng chưa khớp → admin gán vào đơn mới của học viên
+await page.goto(B + '/vi/ky-nang/viet-email-kho'); await page.click('button:has-text("Mua ngay")'); await page.waitForURL(/gio-hang/);
+await page.check('input[name=agree]'); await page.click('button:has-text("Thanh toán bằng VietQR")');
+await page.waitForURL(/thanh-toan\/WYS\d{8}/); const code2 = page.url().match(/WYS\d{8}/)[0];
+{ const body = JSON.stringify({ id: RUN + 9, gateway: 'MBBank', transactionDate: '2026-11-26 16:00:00', accountNumber: '0000000000', code: null, content: 'chuyen tien hoc', transferType: 'in', transferAmount: 29000, accumulated: 0, referenceCode: '' });
+  const ts = String(Math.floor(Date.now() / 1000)); const sig = 'sha256=' + createHmac('sha256', 'test-webhook-secret').update(`${ts}.${body}`).digest('hex');
+  const r = await fetch(B + '/api/webhooks/sepay', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sepay-timestamp': ts, 'x-sepay-signature': sig }, body }); log('giao dịch thiếu mã →', JSON.stringify(await r.json())); }
+await ap.goto(B + '/admin/payments'); await ap.fill('input[name=code]', code2); await ap.click('button:has-text("Gán vào đơn")'); await ap.waitForTimeout(1500);
+await ap.screenshot({ path: 'admin-payments.png', fullPage: true });
+await page.waitForSelector('text=Thanh toán thành công', { timeout: 10000 }); log('admin gán giao dịch → đơn', code2, 'thành công');
+await page.goto(B + '/vi/ky-nang/viet-email-kho'); if (!(await page.locator('text=Mềm mỏng').count())) throw new Error('gán xong mà chưa mở quyền'); log('quyền đã mở sau khi admin gán');
+
+// Duyệt tay một đơn
+await page.goto(B + '/vi/ky-nang/mo-ta-san-pham-shopee-seo'); await page.click('button:has-text("Mua ngay")'); await page.waitForURL(/gio-hang/);
+await page.check('input[name=agree]'); await page.click('button:has-text("Thanh toán bằng VietQR")'); await page.waitForURL(/thanh-toan\/WYS\d{8}/);
+const code3 = page.url().match(/WYS\d{8}/)[0];
+await ap.goto(B + '/admin/orders?status=PENDING'); const row = ap.locator('tr', { hasText: code3 });
+await row.locator('input[name=note]').fill('Khách chuyển nhầm nội dung, FT999'); await row.locator('button:has-text("Xác nhận")').click(); await ap.waitForTimeout(1500);
+await page.waitForSelector('text=Thanh toán thành công', { timeout: 10000 }); log('admin duyệt tay đơn', code3, 'thành công');
 await browser.close();
 console.log('ALL OK');

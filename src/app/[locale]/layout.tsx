@@ -3,11 +3,11 @@ import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { routing } from '@/i18n/routing';
-import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
-import { AlternatesProvider } from '@/components/Alternates';
-import { siteUrl, jsonLd } from '@/lib/seo';
+import { routing } from '@/shared/i18n/routing';
+import { Header } from '@/app/_shell/Header';
+import { Footer } from '@/app/_shell/Footer';
+import { AlternatesProvider } from '@/shared/ui/Alternates';
+import { siteUrl, jsonLd } from '@/shared/lib/seo';
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { readCart } from '@/lib/cart';
-import { cartLines } from '@/lib/orders';
-import { getCurrentUser } from '@/lib/auth';
-import { formatVnd } from '@/lib/format';
-import { checkoutAction, removeFromCartAction } from '@/app/actions';
-import { Link } from '@/i18n/navigation';
-import type { Locale } from '@/i18n/routing';
+import { checkoutService } from '@/modules/commerce';
+import { checkoutAction, removeFromCartAction } from '@/modules/commerce/actions';
+import { getCurrentUser } from '@/modules/identity';
+import { formatVnd } from '@/shared/lib/format';
+import { Link } from '@/shared/i18n/navigation';
+import type { Locale } from '@/shared/i18n/routing';
 import { X } from 'lucide-react';
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -16,7 +15,7 @@ export default async function CartPage({ params }: { params: Promise<{ locale: L
   setRequestLocale(locale);
   const t = await getTranslations('cart');
   const user = await getCurrentUser();
-  const lines = await cartLines(await readCart(), locale, user?.id);
+  const lines = await checkoutService.cartLines(locale, user?.id);
   const total = lines.filter((l) => !l.owned).reduce((a, l) => a + l.price, 0);
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">

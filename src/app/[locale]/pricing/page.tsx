@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { listBundles, listMemberships } from '@/lib/catalog';
-import { formatVnd, effectivePrice } from '@/lib/format';
-import { addToCartAction } from '@/app/actions';
-import { Link } from '@/i18n/navigation';
-import { Section, Badge } from '@/components/ui';
-import { alternates } from '@/lib/seo';
-import type { Locale } from '@/i18n/routing';
+import { catalogService } from '@/modules/catalog';
+import { addToCartAction } from '@/modules/commerce/actions';
+import { formatVnd } from '@/shared/lib/format';
+import { Link } from '@/shared/i18n/navigation';
+import { Section, Badge } from '@/shared/ui/primitives';
+import { alternates } from '@/shared/lib/seo';
+import type { Locale } from '@/shared/i18n/routing';
 import { Check } from 'lucide-react';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
@@ -20,21 +20,21 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
   setRequestLocale(locale);
   const t = await getTranslations('pricing');
   const tc = await getTranslations('common');
-  const [bundles, plans] = await Promise.all([listBundles(locale), listMemberships(locale)]);
+  const [bundles, plans] = await Promise.all([catalogService.listBundles(locale), catalogService.memberships(locale)]);
 
   return (
     <Section title={<h1 className="text-3xl sm:text-4xl font-bold">{t('title')}</h1>} desc={t('subtitle')}>
       <h2 className="mb-4 mt-4 text-xl font-bold">{t('pro')}</h2>
       <div className="grid gap-4 md:grid-cols-3">
-        {plans.map(({ p, t: pt }) => {
-          const price = effectivePrice(p);
+        {plans.map((p) => {
+          const price = p.price;
           return (
             <div key={p.id} className={`glass relative flex flex-col p-6 ${p.isFeatured ? 'border-cyan/50 shadow-[0_0_40px_rgba(94,231,255,0.08)]' : ''}`}>
               {p.isFeatured && <div className="absolute -top-3 left-6"><Badge tone="cyan">{t('popular')}</Badge></div>}
-              <h3 className="text-lg font-semibold">{pt.name}</h3>
+              <h3 className="text-lg font-semibold">{p.name}</h3>
               <div className="mt-3 text-3xl font-extrabold">{formatVnd(price, locale)}</div>
               <p className="mt-1 text-sm text-mute">{p.accessDays ? t('perMonth', { price: formatVnd(Math.round(price / (p.accessDays / 30) / 1000) * 1000, locale) }) : t('lifetime')}</p>
-              <p className="mt-4 text-sm text-mute">{pt.description}</p>
+              <p className="mt-4 text-sm text-mute">{p.description}</p>
               <ul className="mt-4 space-y-2 text-sm">
                 {[t('proDesc')].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="text-ok" />{x}</li>)}
               </ul>
@@ -50,22 +50,21 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
       <h2 className="mb-4 mt-12 text-xl font-bold">{t('bundles')}</h2>
       <div className="grid gap-4 md:grid-cols-2">
         {bundles.map((b) => {
-          const pct = b.sumPrice > b.p.priceVnd ? Math.round((1 - b.p.priceVnd / b.sumPrice) * 100) : 0;
           return (
-            <div key={b.p.id} className="glass flex flex-col p-6">
+            <div key={b.id} className="glass flex flex-col p-6">
               <div className="flex items-center justify-between gap-2">
-                <Link href={{ pathname: '/bundles/[slug]', params: { slug: b.t.slug } }} className="text-lg font-semibold hover:text-cyan">{b.t.name}</Link>
-                {pct > 0 && <Badge tone="amber">{tc('save', { pct })}</Badge>}
+                <Link href={{ pathname: '/bundles/[slug]', params: { slug: b.slug } }} className="text-lg font-semibold hover:text-cyan">{b.name}</Link>
+                {b.savings > 0 && <Badge tone="amber">{tc('save', { pct: b.savings })}</Badge>}
               </div>
-              <p className="mt-2 text-sm text-mute">{b.t.description}</p>
+              <p className="mt-2 text-sm text-mute">{b.description}</p>
               <p className="mt-4 text-xs uppercase tracking-wider text-mute">{t('items')}</p>
               <ul className="mt-2 space-y-1 text-sm">{b.parts.map((p) => <li key={p.id} className="flex justify-between gap-3"><span>• {p.title}</span><span className="text-mute">{formatVnd(p.price, locale)}</span></li>)}</ul>
               <div className="mt-4 flex items-baseline gap-3">
-                <span className="text-2xl font-bold">{formatVnd(b.p.priceVnd, locale)}</span>
+                <span className="text-2xl font-bold">{formatVnd(b.price, locale)}</span>
                 <span className="text-sm text-mute">{t('retail')}: <span className="line-through">{formatVnd(b.sumPrice, locale)}</span></span>
               </div>
               <form action={addToCartAction} className="mt-auto pt-5">
-                <input type="hidden" name="productId" value={b.p.id} />
+                <input type="hidden" name="productId" value={b.id} />
                 <button name="buyNow" value="1" className="btn btn-primary w-full">{tc('buyNow')}</button>
               </form>
             </div>

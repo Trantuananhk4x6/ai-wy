@@ -1,18 +1,17 @@
-import { desc, eq } from 'drizzle-orm';
-import { getDb, schema as S } from '@/db';
-import { formatVnd } from '@/lib/format';
-import { requireRole } from '../guard';
-import { confirmOrderAction } from '../actions';
+import { requireRole } from '@/modules/identity';
+import { backofficeService } from '@/modules/backoffice';
+import { confirmOrderAction } from '@/modules/backoffice/actions';
+import type { OrderStatus } from '@/modules/commerce/domain/order';
+import { formatVnd } from '@/shared/lib/format';
 
 export const dynamic = 'force-dynamic';
 const tone: Record<string, string> = { PAID: 'text-ok', PENDING: 'text-amber', PARTIAL: 'text-amber', EXPIRED: 'text-mute', CANCELLED: 'text-mute', REFUNDED: 'text-violet' };
 
 export default async function AdminOrders({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  await requireRole('ADMIN', 'SUPPORT');
+  const actor = await requireRole('ADMIN', 'SUPPORT');
   const { status } = await searchParams;
-  const db = await getDb();
-  const q = db.select({ o: S.orders, email: S.users.email }).from(S.orders).innerJoin(S.users, eq(S.users.id, S.orders.userId));
-  const rows = await (status ? q.where(eq(S.orders.status, status as 'PAID')) : q).orderBy(desc(S.orders.createdAt)).limit(200);
+  const valid: OrderStatus[] = ['PENDING', 'PARTIAL', 'PAID', 'EXPIRED', 'CANCELLED', 'REFUNDED'];
+  const rows = await backofficeService.orders(actor, valid.includes(status as OrderStatus) ? (status as OrderStatus) : undefined);
   return (
     <div>
       <h1 className="text-2xl font-bold">Đơn hàng</h1>
@@ -23,10 +22,10 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
         <table className="w-full min-w-[760px] text-sm">
           <thead className="text-left text-xs uppercase text-mute"><tr><th className="p-3">Mã</th><th className="p-3">Khách</th><th className="p-3">Tổng</th><th className="p-3">Đã trả</th><th className="p-3">Trạng thái</th><th className="p-3">Tạo lúc</th><th className="p-3">Duyệt tay</th></tr></thead>
           <tbody>
-            {rows.map(({ o, email }) => (
+            {rows.map((o) => (
               <tr key={o.id} className="border-t border-white/5 align-top">
                 <td className="p-3 font-mono">{o.code}</td>
-                <td className="p-3">{email}</td>
+                <td className="p-3">{o.email}</td>
                 <td className="p-3 tabular-nums">{formatVnd(o.totalVnd, 'vi')}</td>
                 <td className="p-3 tabular-nums">{formatVnd(o.paidVnd, 'vi')}</td>
                 <td className={`p-3 font-semibold ${tone[o.status]}`}>{o.status}</td>

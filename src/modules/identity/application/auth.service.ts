@@ -1,0 +1,62 @@
+import { DomainError } from '@/shared/lib/errors';
+import { CONSENT_VERSION, RegisterInput, normalizeEmail, sessionsToEvict, type CurrentUser } from '../domain/user';
+import type { PasswordHasher, RateLimiter, SessionRepository, SessionTransport, TokenSigner, UserRepository } from './ports';
+
+const MAX_AGE = 60 * 60 * 24 * 30; // 30 ngày
+
+type Deps = {
+  users: UserRepository; sessions: SessionRepository; hasher: PasswordHasher; tokens: TokenSigner;
+  transport: SessionTransport; limiter: RateLimiter; maxDevices: () => number;
+};
+
+export function makeAuthService(d: Deps) {
+  async function startSession(userId: string) {
+    for (const old of sessionsToEvict(await d.sessions.listActive(userId), d.maxDevices())) await d.sessions.delete(old.id);
+    const info = await d.transport.clientInfo();
+    const s = await d.sessions.create({ userId, ...info, expiresAt: new Date(Date.now() + MAX_AGE * 1000) });
+    await d.transport.write(await d.tokens.sign(s.id, userId, MAX_AGE), MAX_AGE);
+  }
+
+  return {
+    async login(emailRaw: string, password: string) {
+      const email = normalizeEmail(emailRaw);
+      const { ip } = await d.transport.clientInfo();
+      const key = `${email}|${ip ?? 'local'}`;
+      if (d.limiter.isBlocked(key)) throw new DomainError('rate');
+      const user = await d.users.findByEmail(email);
+      const ok = !!user?.passwordHash && (await d.hasher.verify(password, user.passwordHash));
+      if (!ok || !user) { d.limiter.hit(key); throw new DomainError('invalid'); }
+      d.limiter.reset(key);
+      await startSession(user.id);
+      return user;
+    },
+
+    async register(raw: { name: unknown; email: unknown; password: unknown; agreed: boolean; locale: string }) {
+      if (!raw.agreed) throw new DomainError('mustAgree');
+      const parsed = RegisterInput.safeParse(raw);
+      if (!parsed.success) throw new DomainError(parsed.error.issues.some((i) => i.path[0] === 'password') ? 'weak' : 'invalid');
+      if (await d.users.findByEmail(parsed.data.email)) throw new DomainError('exists');
+      const user = await d.users.create({ name: parsed.data.name, email: parsed.data.email, preferredLocale: raw.locale, passwordHash: await d.hasher.hash(parsed.data.password) });
+      // Bằng chứng đồng ý điều khoản (Luật BVDLCN 91/2025/QH15)
+      await d.users.recordConsents(user.id, ['TERMS', 'PRIVACY'], CONSENT_VERSION);
+      await startSession(user.id);
+      return user;
+    },
+
+    async logout() {
+      const token = await d.transport.read();
+      const payload = token ? await d.tokens.verify(token) : null;
+      if (payload) await d.sessions.delete(payload.sessionId);
+      await d.transport.clear();
+    },
+
+    async currentUser(): Promise<CurrentUser | null> {
+      const token = await d.transport.read();
+      const payload = token ? await d.tokens.verify(token) : null;
+      if (!payload) return null;
+      const u = await d.sessions.findUserBySession(payload.sessionId);
+      return u ? { id: u.id, email: u.email, name: u.name, role: u.role, sessionId: payload.sessionId } : null;
+    },
+  };
+}
+export type AuthService = ReturnType<typeof makeAuthService>;

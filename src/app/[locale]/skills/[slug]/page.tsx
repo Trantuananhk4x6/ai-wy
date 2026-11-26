@@ -1,61 +1,49 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { getSkillBySlug } from '@/lib/catalog';
-import { getCurrentUser } from '@/lib/auth';
-import { canAccess } from '@/lib/access';
-import { alternates, jsonLd, localizedPath, siteUrl } from '@/lib/seo';
-import { PromptBlock } from '@/components/PromptBlock';
-import { BuyBox } from '@/components/BuyBox';
-import { SetAlternates } from '@/components/Alternates';
-import { Badge } from '@/components/ui';
-import { Link } from '@/i18n/navigation';
-import type { Locale } from '@/i18n/routing';
+import { catalogService } from '@/modules/catalog';
+import { getCurrentUser } from '@/modules/identity';
+import { PromptBlock } from '@/modules/catalog/ui/PromptBlock';
+import { BuyBox } from '@/modules/commerce/ui/BuyBox';
+import { alternates, jsonLd, localizedPath, siteUrl } from '@/shared/lib/seo';
+import { SetAlternates } from '@/shared/ui/Alternates';
+import { Badge } from '@/shared/ui/primitives';
+import { Link } from '@/shared/i18n/navigation';
+import type { Locale } from '@/shared/i18n/routing';
 import { AlertTriangle, Clock } from 'lucide-react';
 
 type P = { params: Promise<{ locale: Locale; slug: string }> };
 
-function altMap(alts: { locale: string; slug: string }[]) {
-  return Object.fromEntries(alts.map((a) => [a.locale, { pathname: '/skills/[slug]' as const, params: { slug: a.slug } }]));
-}
+const altHrefs = (alts: { locale: string; slug: string }[]) =>
+  Object.fromEntries(alts.map((a) => [a.locale, { pathname: '/skills/[slug]' as const, params: { slug: a.slug } }]));
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { locale, slug } = await params;
-  const data = await getSkillBySlug(locale, decodeURIComponent(slug));
-  if (!data) return {};
+  const d = await catalogService.skillPage(locale, decodeURIComponent(slug));
+  if (!d) return {};
   return {
-    title: data.tr.metaTitle || data.tr.title,
-    description: data.tr.metaDesc || data.tr.summary,
-    alternates: alternates(locale, altMap(data.alternates)),
-    openGraph: { title: data.tr.title, description: data.tr.summary, type: 'article' },
+    title: d.tr.metaTitle || d.tr.title,
+    description: d.tr.metaDesc || d.tr.summary,
+    alternates: alternates(locale, altHrefs(d.alternates)),
+    openGraph: { title: d.tr.title, description: d.tr.summary, type: 'article' },
   };
 }
 
 export default async function SkillPage({ params }: P) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
-  const data = await getSkillBySlug(locale, decodeURIComponent(slug));
-  if (!data) notFound();
-  const { skill, tr, price, combos } = data;
+  const user = await getCurrentUser();
+  const d = await catalogService.skillPage(locale, decodeURIComponent(slug), user?.id);
+  if (!d) notFound();
   const t = await getTranslations('skill');
   const tc = await getTranslations('common');
-  const user = await getCurrentUser();
+  const { skill, tr, price, combos } = d;
 
-  const isFree = skill.accessMode === 'FREE';
-  const access = await canAccess(user?.id, { type: 'SKILL', id: skill.id, isFree, isProLibrary: skill.isProLibrary });
-  const hasAccess = access !== 'NONE';
-  // Nội dung bị khóa KHÔNG được gửi xuống trình duyệt (NFR-07)
-  let body = '';
-  let mode: 'full' | 'preview' | 'locked' = 'locked';
-  if (hasAccess) { body = tr.promptBody; mode = 'full'; }
-  else if (skill.accessMode === 'PREVIEW') { const lines = tr.promptBody.split('\n'); body = lines.slice(0, Math.max(2, Math.ceil(lines.length * 0.3))).join('\n'); mode = 'preview'; }
-  else { body = tr.promptBody.split('\n')[0].slice(0, 80) + '…'; mode = 'locked'; }
-
-  const altUrls = Object.fromEntries(data.alternates.map((a) => [a.locale, localizedPath(a.locale as Locale, { pathname: '/skills/[slug]', params: { slug: a.slug } })]));
+  const altUrls = Object.fromEntries(d.alternates.map((a) => [a.locale, localizedPath(a.locale as Locale, { pathname: '/skills/[slug]', params: { slug: a.slug } })]));
   const productLd = {
     '@context': 'https://schema.org', '@type': 'Product', name: tr.title, description: tr.summary, brand: { '@type': 'Brand', name: 'Wyskil' },
     url: siteUrl() + altUrls[locale],
-    offers: { '@type': 'Offer', priceCurrency: 'VND', price: isFree ? 0 : price?.price ?? 0, availability: 'https://schema.org/InStock' },
+    offers: { '@type': 'Offer', priceCurrency: 'VND', price: d.isFree ? 0 : price?.price ?? 0, availability: 'https://schema.org/InStock' },
   };
   const crumbs = {
     '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -76,7 +64,7 @@ export default async function SkillPage({ params }: P) {
         <article className="min-w-0 space-y-8">
           <header>
             <div className="flex flex-wrap items-center gap-2">
-              {isFree ? <Badge tone="ok">{tc('free')}</Badge> : <Badge tone="violet">{tc('pro')}</Badge>}
+              {d.isFree ? <Badge tone="ok">{tc('free')}</Badge> : <Badge tone="violet">{tc('pro')}</Badge>}
               <Badge tone="mute">{tc(`level_${skill.level}` as 'level_BEGINNER')}</Badge>
               <span className="inline-flex items-center gap-1 text-xs text-mute"><Clock size={12} />{tc('minutes', { n: skill.estMinutes })}</span>
             </div>
@@ -93,13 +81,13 @@ export default async function SkillPage({ params }: P) {
 
           <section>
             <h2 className="mb-3 text-xl font-bold">{t('prompt')}</h2>
-            <PromptBlock skillId={skill.id} body={body} mode={mode} canCopy={!!user} loginHref={localizedPath(locale, '/login')}
+            <PromptBlock skillId={skill.id} body={d.prompt.body} mode={d.prompt.mode} canCopy={!!user} loginHref={localizedPath(locale, '/login')}
               labels={{ copy: t('copy'), copied: t('copied'), fillForm: t('fillForm'), locked: t('locked'), loginToCopy: t('loginToCopy') }} />
           </section>
 
-          {hasAccess && skill.videoId && (
+          {d.videoId && (
             <div className="glass overflow-hidden">
-              <iframe className="aspect-video w-full" src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(skill.videoId)}?rel=0&modestbranding=1`} title={tr.title} allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
+              <iframe className="aspect-video w-full" src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(d.videoId)}?rel=0&modestbranding=1`} title={tr.title} allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
             </div>
           )}
 
@@ -115,7 +103,7 @@ export default async function SkillPage({ params }: P) {
         </article>
 
         <aside className="lg:sticky lg:top-24 h-fit">
-          <BuyBox productId={price?.productId} price={price?.price} listPrice={price?.listPrice} owned={hasAccess && !isFree} combos={combos} inPro={skill.isProLibrary && !isFree} />
+          <BuyBox productId={price?.productId} price={price?.price} listPrice={price?.listPrice} owned={d.owned} combos={combos} inPro={skill.isProLibrary && !d.isFree} />
         </aside>
       </div>
     </div>

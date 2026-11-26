@@ -1,22 +1,21 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { getCourseBySlug } from '@/lib/catalog';
-import { getCurrentUser } from '@/lib/auth';
-import { canAccess } from '@/lib/access';
-import { alternates, jsonLd, localizedPath, siteUrl } from '@/lib/seo';
-import { BuyBox } from '@/components/BuyBox';
-import { SetAlternates } from '@/components/Alternates';
-import { Badge } from '@/components/ui';
-import { Link } from '@/i18n/navigation';
-import type { Locale } from '@/i18n/routing';
+import { catalogService } from '@/modules/catalog';
+import { getCurrentUser } from '@/modules/identity';
+import { alternates, jsonLd, localizedPath, siteUrl } from '@/shared/lib/seo';
+import { BuyBox } from '@/modules/commerce/ui/BuyBox';
+import { SetAlternates } from '@/shared/ui/Alternates';
+import { Badge } from '@/shared/ui/primitives';
+import { Link } from '@/shared/i18n/navigation';
+import type { Locale } from '@/shared/i18n/routing';
 import { CheckCircle2, Lock, PlayCircle } from 'lucide-react';
 
 type P = { params: Promise<{ locale: Locale; slug: string }> };
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { locale, slug } = await params;
-  const d = await getCourseBySlug(locale, decodeURIComponent(slug));
+  const d = await catalogService.coursePage(locale, decodeURIComponent(slug));
   if (!d) return {};
   return {
     title: d.tr.title, description: d.tr.subtitle,
@@ -27,13 +26,12 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function CoursePage({ params }: P) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
-  const d = await getCourseBySlug(locale, decodeURIComponent(slug));
+  const user = await getCurrentUser();
+  const d = await catalogService.coursePage(locale, decodeURIComponent(slug), user?.id);
   if (!d) notFound();
   const t = await getTranslations('course');
   const tc = await getTranslations('common');
-  const user = await getCurrentUser();
-  const access = await canAccess(user?.id, { type: 'COURSE', id: d.course.id, isProLibrary: d.course.isProLibrary });
-  const owned = access !== 'NONE';
+  const owned = d.owned;
   const first = d.lessons[0];
   const altUrls = Object.fromEntries(d.alternates.map((a) => [a.locale, localizedPath(a.locale as Locale, { pathname: '/courses/[slug]', params: { slug: a.slug } })]));
   const courseLd = {

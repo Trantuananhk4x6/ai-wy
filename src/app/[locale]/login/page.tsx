@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { getMessages, setRequestLocale } from 'next-intl/server';
-import { AuthForm } from '@/components/AuthForm';
-import { Link } from '@/i18n/navigation';
-import type { Locale } from '@/i18n/routing';
+import { AuthForm } from '@/modules/identity/ui/AuthForm';
+import { Link } from '@/shared/i18n/navigation';
+import type { Locale } from '@/shared/i18n/routing';
 
 export const metadata: Metadata = { robots: { index: false } };
 

@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
-import { and, desc, eq, inArray } from 'drizzle-orm';
 import { getFormatter, getTranslations, setRequestLocale } from 'next-intl/server';
-import { getDb, schema as S } from '@/db';
-import { getCurrentUser } from '@/lib/auth';
-import { logoutAction } from '@/app/actions';
-import { formatVnd } from '@/lib/format';
-import { Link, redirect } from '@/i18n/navigation';
-import { Badge } from '@/components/ui';
-import type { Locale } from '@/i18n/routing';
+import { getCurrentUser } from '@/modules/identity';
+import { logoutAction } from '@/modules/identity/actions';
+import { accessService } from '@/modules/access';
+import { catalogService } from '@/modules/catalog';
+import { checkoutService } from '@/modules/commerce';
+import { formatVnd } from '@/shared/lib/format';
+import { Link, redirect } from '@/shared/i18n/navigation';
+import { Badge } from '@/shared/ui/primitives';
+import type { Locale } from '@/shared/i18n/routing';
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -15,29 +16,18 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
   const { locale } = await params;
   setRequestLocale(locale);
   const user = await getCurrentUser();
-  if (!user) redirect({ href: '/login', locale });
+  if (!user) return redirect({ href: '/login', locale });
   const t = await getTranslations('account');
   const nav = await getTranslations('nav');
   const f = await getFormatter();
-  const db = await getDb();
-  const now = new Date();
-  const ents = (await db.select().from(S.entitlements).where(eq(S.entitlements.userId, user!.id)))
-    .filter((e) => !e.revokedAt && (!e.expiresAt || e.expiresAt > now));
-  const orders = await db.select().from(S.orders).where(eq(S.orders.userId, user!.id)).orderBy(desc(S.orders.createdAt)).limit(20);
-
-  // Gom thư viện: khóa, skill, tài nguyên (trực tiếp + qua combo)
-  const pkgIds = ents.filter((e) => e.resourceType === 'PACKAGE').map((e) => e.resourceId);
-  const pkgItems = pkgIds.length ? await db.select().from(S.packageItems).where(inArray(S.packageItems.productId, pkgIds)) : [];
-  const ids = (type: 'COURSE' | 'SKILL' | 'RESOURCE') => [...new Set([...ents.filter((e) => e.resourceType === type).map((e) => e.resourceId), ...pkgItems.filter((p) => p.itemType === type).map((p) => p.itemId)])];
-  const courseIds = ids('COURSE'), skillIds = ids('SKILL');
-  const courses = courseIds.length ? await db.select().from(S.courseTranslations).where(and(inArray(S.courseTranslations.courseId, courseIds), eq(S.courseTranslations.locale, locale))) : [];
-  const skills = skillIds.length ? await db.select().from(S.skillTranslations).where(and(inArray(S.skillTranslations.skillId, skillIds), eq(S.skillTranslations.locale, locale))) : [];
-  const membership = ents.filter((e) => e.resourceType === 'MEMBERSHIP').sort((a, b) => (b.expiresAt?.getTime() ?? Infinity) - (a.expiresAt?.getTime() ?? Infinity))[0];
+  const [lib, orders] = await Promise.all([accessService.library(user.id), checkoutService.ordersForUser(user.id)]);
+  const { courses, skills } = await catalogService.titlesByIds(locale, lib.courseIds, lib.skillIds);
+  const membership = lib.membership;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div><h1 className="text-3xl font-extrabold">{t('title')}</h1><p className="text-mute">{user!.name} · {user!.email}</p></div>
+        <div><h1 className="text-3xl font-extrabold">{t('title')}</h1><p className="text-mute">{user.name} · {user.email}</p></div>
         <form action={logoutAction}><button className="btn btn-ghost">{nav('logout')}</button></form>
       </div>
 

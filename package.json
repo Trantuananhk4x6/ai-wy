@@ -10,9 +10,12 @@
     "typecheck": "tsc --noEmit",
     "db:up": "docker compose up -d db",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx src/db/seed.ts",
-    "setup": "tsx src/db/migrate.ts && tsx src/db/seed.ts",
-    "test": "tsx --test src/lib/*.test.ts"
+    "db:seed": "tsx src/shared/db/seed.ts",
+    "setup": "tsx src/shared/db/migrate.ts && tsx src/shared/db/seed.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "db:migrate": "tsx src/shared/db/migrate.ts",
+    "lint:arch": "tsx scripts/check-architecture.ts",
+    "check": "npm run typecheck && npm run lint:arch && npm test"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.0",

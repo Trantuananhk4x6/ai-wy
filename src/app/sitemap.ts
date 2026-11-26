@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
-import { listCourses, listSkills, listBundles } from '@/lib/catalog';
-import { localizedPath, siteUrl } from '@/lib/seo';
-import { routing, type Locale } from '@/i18n/routing';
+import { catalogService } from '@/modules/catalog';
+import { localizedPath, siteUrl } from '@/shared/lib/seo';
+import { routing, type Locale } from '@/shared/i18n/routing';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,9 +22,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const byCourse = new Map<string, Partial<Record<Locale, Href>>>();
   const byBundle = new Map<string, Partial<Record<Locale, Href>>>();
   for (const l of routing.locales) {
-    for (const s of await listSkills(l)) bySkill.set(s.id, { ...bySkill.get(s.id), [l]: { pathname: '/skills/[slug]', params: { slug: s.slug } } });
-    for (const c of await listCourses(l)) byCourse.set(c.id, { ...byCourse.get(c.id), [l]: { pathname: '/courses/[slug]', params: { slug: c.slug } } });
-    for (const b of await listBundles(l)) byBundle.set(b.p.id, { ...byBundle.get(b.p.id), [l]: { pathname: '/bundles/[slug]', params: { slug: b.t.slug } } });
+    for (const s of await catalogService.listSkills(l)) bySkill.set(s.id, { ...bySkill.get(s.id), [l]: { pathname: '/skills/[slug]', params: { slug: s.slug } } });
+    for (const c of await catalogService.listCourses(l)) byCourse.set(c.id, { ...byCourse.get(c.id), [l]: { pathname: '/courses/[slug]', params: { slug: c.slug } } });
+    for (const b of await catalogService.listBundles(l)) byBundle.set(b.id, { ...byBundle.get(b.id), [l]: { pathname: '/bundles/[slug]', params: { slug: b.slug } } });
   }
   bySkill.forEach((h) => add(h, 0.7));
   byCourse.forEach((h) => add(h, 0.8));

@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { Link } from '@/i18n/navigation';
-import { listCategories, listSkills } from '@/lib/catalog';
-import { SkillCard } from '@/components/Cards';
-import { Section } from '@/components/ui';
-import { alternates } from '@/lib/seo';
-import { getCurrentUser } from '@/lib/auth';
-import { ownedProductKeys } from '@/lib/access';
-import type { Locale } from '@/i18n/routing';
+import { Link } from '@/shared/i18n/navigation';
+import { catalogService } from '@/modules/catalog';
+import { getCurrentUser } from '@/modules/identity';
+import { SkillCard } from '@/modules/catalog/ui/Cards';
+import { Section } from '@/shared/ui/primitives';
+import { alternates } from '@/shared/lib/seo';
+import type { Locale } from '@/shared/i18n/routing';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -21,8 +20,8 @@ export default async function SkillsPage({ params, searchParams }: { params: Pro
   setRequestLocale(locale);
   const t = await getTranslations('skill');
   const tc = await getTranslations('common');
-  const [skills, cats, user] = await Promise.all([listSkills(locale, { category: sp.category, mode: sp.mode }), listCategories(locale), getCurrentUser()]);
-  const owned = user ? await ownedProductKeys(user.id) : new Set<string>();
+  const user = await getCurrentUser();
+  const [skills, cats] = await Promise.all([catalogService.listSkills(locale, { category: sp.category, mode: sp.mode, userId: user?.id }), catalogService.categories(locale)]);
   const chip = (active: boolean) => `rounded-full px-3 py-1.5 text-sm border ${active ? 'border-cyan/50 bg-cyan/10 text-cyan' : 'border-white/10 text-mute hover:text-ink'}`;
   return (
     <Section title={<h1 className="text-3xl sm:text-4xl font-bold">{t('list')}</h1>} desc={t('listDesc')}>
@@ -34,7 +33,7 @@ export default async function SkillsPage({ params, searchParams }: { params: Pro
         {cats.map((c) => <Link key={c.id} href={{ pathname: '/skills', query: { category: c.key } }} className={chip(sp.category === c.key)}>{c.name}</Link>)}
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {skills.map((s) => <SkillCard key={s.id} s={s} owned={owned.has(`SKILL:${s.id}`)} />)}
+        {skills.map((s) => <SkillCard key={s.id} s={s} owned={s.owned} />)}
       </div>
     </Section>
   );

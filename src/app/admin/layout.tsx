@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { requireRole } from './guard';
+import { requireRole } from '@/modules/identity';
 import { LayoutDashboard, Sparkles, Receipt, AlertTriangle, ExternalLink } from 'lucide-react';
 
 export const metadata: Metadata = { title: 'Quản trị · Wyskil', robots: { index: false, follow: false } };

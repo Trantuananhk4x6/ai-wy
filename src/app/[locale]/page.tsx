@@ -1,10 +1,10 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { Link } from '@/i18n/navigation';
-import { listBundles, listCategories, listCourses, listSkills } from '@/lib/catalog';
-import { formatVnd } from '@/lib/format';
-import { SkillCard, CourseCard } from '@/components/Cards';
-import { Section, Badge } from '@/components/ui';
-import { jsonLd } from '@/lib/seo';
+import { Link } from '@/shared/i18n/navigation';
+import { catalogService } from '@/modules/catalog';
+import { formatVnd } from '@/shared/lib/format';
+import { SkillCard, CourseCard } from '@/modules/catalog/ui/Cards';
+import { Section, Badge } from '@/shared/ui/primitives';
+import { jsonLd } from '@/shared/lib/seo';
 import { ArrowRight, ShieldQuestion, Sparkles, QrCode, Wand2 } from 'lucide-react';
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
@@ -12,7 +12,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   setRequestLocale(locale);
   const t = await getTranslations('home');
   const tc = await getTranslations('common');
-  const [skills, courses, bundles, cats] = await Promise.all([listSkills(locale), listCourses(locale), listBundles(locale), listCategories(locale)]);
+  const [skills, courses, bundles, cats] = await Promise.all([catalogService.listSkills(locale), catalogService.listCourses(locale), catalogService.listBundles(locale), catalogService.categories(locale)]);
   const [line1, line2] = t('title').split('\n');
   const faq = [1, 2, 3, 4].map((i) => ({ q: t(`q${i}` as 'q1'), a: t(`a${i}` as 'a1') }));
 
@@ -83,16 +83,15 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         <Section title={t('bundles')}>
           <div className="grid gap-4 md:grid-cols-2">
             {bundles.map((b) => {
-              const pct = b.sumPrice > b.p.priceVnd ? Math.round((1 - b.p.priceVnd / b.sumPrice) * 100) : 0;
               return (
-                <Link key={b.p.id} href={{ pathname: '/bundles/[slug]', params: { slug: b.t.slug } }} className="glass glass-hover p-6">
-                  <div className="flex items-center gap-2">{pct > 0 && <Badge tone="amber">{tc('save', { pct })}</Badge>}</div>
-                  <h3 className="mt-3 text-xl font-semibold">{b.t.name}</h3>
-                  <p className="mt-2 text-sm text-mute">{b.t.description}</p>
+                <Link key={b.id} href={{ pathname: '/bundles/[slug]', params: { slug: b.slug } }} className="glass glass-hover p-6">
+                  <div className="flex items-center gap-2">{b.savings > 0 && <Badge tone="amber">{tc('save', { pct: b.savings })}</Badge>}</div>
+                  <h3 className="mt-3 text-xl font-semibold">{b.name}</h3>
+                  <p className="mt-2 text-sm text-mute">{b.description}</p>
                   <ul className="mt-4 space-y-1 text-sm text-mute">{b.parts.map((p) => <li key={p.id}>• {p.title}</li>)}</ul>
                   <div className="mt-5 flex items-baseline gap-3">
-                    <span className="text-2xl font-bold">{formatVnd(b.p.priceVnd, locale)}</span>
-                    {b.sumPrice > b.p.priceVnd && <span className="text-sm text-mute line-through">{formatVnd(b.sumPrice, locale)}</span>}
+                    <span className="text-2xl font-bold">{formatVnd(b.price, locale)}</span>
+                    {b.savings > 0 && <span className="text-sm text-mute line-through">{formatVnd(b.sumPrice, locale)}</span>}
                   </div>
                 </Link>
               );

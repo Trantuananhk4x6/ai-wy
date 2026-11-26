@@ -3,7 +3,7 @@ import { defineConfig } from 'drizzle-kit';
 const url = process.env.DATABASE_URL || 'pglite:./.data/pglite';
 
 export default defineConfig({
-  schema: './src/db/schema.ts',
+  schema: './src/shared/db/schema.ts',
   out: './drizzle',
   dialect: 'postgresql',
   ...(url.startsWith('pglite:')

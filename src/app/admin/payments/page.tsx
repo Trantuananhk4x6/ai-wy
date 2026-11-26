@@ -1,15 +1,13 @@
-import { desc, eq } from 'drizzle-orm';
-import { getDb, schema as S } from '@/db';
-import { formatVnd } from '@/lib/format';
-import { requireRole } from '../guard';
-import { assignPaymentAction, dismissPaymentAction } from '../actions';
+import { requireRole } from '@/modules/identity';
+import { backofficeService } from '@/modules/backoffice';
+import { assignPaymentAction, dismissPaymentAction } from '@/modules/backoffice/actions';
+import { formatVnd } from '@/shared/lib/format';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPayments() {
-  await requireRole('ADMIN', 'SUPPORT');
-  const db = await getDb();
-  const rows = await db.select().from(S.payments).where(eq(S.payments.matchStatus, 'UNMATCHED')).orderBy(desc(S.payments.createdAt)).limit(200);
+  const actor = await requireRole('ADMIN', 'SUPPORT');
+  const rows = await backofficeService.unmatchedPayments(actor);
   return (
     <div>
       <h1 className="text-2xl font-bold">Giao dịch chưa khớp</h1>

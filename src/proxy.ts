@@ -1,7 +1,7 @@
 import createMiddleware from 'next-intl/middleware';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { routing } from './i18n/routing';
+import { routing } from './shared/i18n/routing';
 
 const intl = createMiddleware(routing);
 const BOT = /bot|crawler|spider|crawling|googlebot|bingbot|duckduckbot|baiduspider|yandex|facebookexternalhit|zalo/i;
