@@ -39,11 +39,11 @@ Khi một module lớn đến mức cần tách thành dịch vụ riêng (ví d
 | `identity` | Tài khoản, phiên, giới hạn thiết bị, đăng nhập sai | `authService.login/register/logout/currentUser`, `requireRole` |
 | `access` | Quyền xem nội dung (mua lẻ, combo, khóa kèm skill, Pro) | `accessService.canAccess/ownedKeys/library` |
 | `catalog` | Skill, khóa học, combo, tài nguyên, tìm kiếm | `catalogService.skillPage/coursePage/search…` |
-| `commerce` | Giỏ hàng, đặt đơn, giá, cấp quyền khi trả tiền | `checkoutService.placeOrder/cartLines`, `fulfillOrder` |
+| `commerce` | Giỏ hàng, mã giảm giá, đặt đơn, cấp quyền khi trả tiền, email đơn hàng, tác vụ định kỳ | `checkoutService.*`, `fulfillOrder`, `orderEvents`, `commerceJobs` |
 | `payments` | Webhook SePay, VietQR | `processSepay`, `qrImage` |
 | `learning` | Trang học, tiến độ | `learningService.lessonView/markDone` |
 | `marketing` | Đăng ký email, công cụ "Có cần AI không?" | `marketingService.subscribe` |
-| `backoffice` | Quản trị: thống kê, duyệt đơn, gán giao dịch, sửa skill, nhật ký | `backofficeService.*` (tự kiểm tra quyền) |
+| `backoffice` | Quản trị: thống kê, duyệt đơn, gán giao dịch, skill, khóa học/bài học, combo/Pro, mã giảm giá, nhật ký | `backofficeService.*`, `contentAdmin.*` (tự kiểm tra quyền) |
 
 ## 3. Quy tắc phụ thuộc (script `npm run lint:arch` kiểm tra tự động)
 
@@ -90,6 +90,14 @@ uow: (fn) => transaction((tx) => {
 
 Module `payments` không biết Drizzle; nó chỉ nhận `PaymentUow` qua port.
 
+## 5b. Sự kiện sau thanh toán (email)
+
+Mọi đường làm đơn thành PAID đều gọi `orderEvents.paid(orderId)` sau khi transaction commit: webhook SePay, admin duyệt tay, admin gán giao dịch, và đơn 0đ. Module gọi nhận hàm này qua port (`onPaid`), không import trực tiếp phần gửi email.
+
+- **Idempotent:** mỗi email có khóa trong bảng `sent_notifications` (`order-paid:<id>`, `pro-reminder-7d:<entitlementId>`), nên webhook gửi lại hay cron chạy 2 lần cũng không gửi trùng.
+- **Không chặn luồng chính:** gửi email lỗi chỉ ghi log, đơn hàng vẫn thành công.
+- **Đổi nhà cung cấp email** (Resend → Amazon SES…): viết `Mailer` mới trong `shared/infrastructure/mailer.ts`, không phải sửa nghiệp vụ.
+
 ## 6. Bảo mật theo tầng
 
 | Rủi ro | Chặn ở đâu |
@@ -98,6 +106,8 @@ Module `payments` không biết Drizzle; nó chỉ nhận `PaymentUow` qua port.
 | Cấp quyền 2 lần khi SePay gửi lại | `payments` lưu sự kiện theo `id` + `markPaidIfPayable` cập nhật có điều kiện |
 | Nhân viên vượt quyền | `backoffice/domain/permissions.ts`; service tự kiểm tra, không chỉ dựa vào giao diện |
 | Lộ bí mật xuống trình duyệt | Quy tắc 6 của `lint:arch` |
+| Vượt lượt mã giảm giá khi nhiều người dùng cùng lúc | `couponRepository.redeem` cập nhật có điều kiện `used < maxUses` trong cùng transaction tạo đơn |
+| Gọi trộm tác vụ định kỳ | `/api/cron/*` yêu cầu `Authorization: Bearer CRON_SECRET`, so sánh an toàn thời gian |
 | Cấu hình sai khi deploy | `shared/config/env.ts` kiểm tra bằng zod, production bắt buộc `AUTH_SECRET` ≥ 32 ký tự |
 
 ## 7. Thêm tính năng mới (quy trình)

@@ -23,6 +23,10 @@ const EnvSchema = z.object({
   SEPAY_WEBHOOK_SECRET: z.string().default(''),
   SEPAY_WEBHOOK_APIKEY: z.string().default(''),
 
+  RESEND_API_KEY: z.string().default(''),
+  MAIL_FROM: z.string().default('Wyskil <hello@wyskil.com>'),
+  CRON_SECRET: z.string().default(''),
+
   TELEGRAM_BOT_TOKEN: z.string().default(''),
   TELEGRAM_CHAT_ID: z.string().default(''),
 });

@@ -176,7 +176,7 @@ const RESOURCES = [
 async function main() {
   const { db, close } = await connect();
   console.log('→ Xóa dữ liệu cũ…');
-  await db.execute(sql`TRUNCATE users, sessions, consents, subscribers, categories, category_translations, skills, skill_translations, courses, course_translations, lessons, lesson_translations, course_skills, lesson_progress, resources, resource_translations, products, product_translations, package_items, orders, order_items, payments, webhook_events, entitlements, audit_logs, tool_usages RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE users, sessions, consents, subscribers, categories, category_translations, skills, skill_translations, courses, course_translations, lessons, lesson_translations, course_skills, lesson_progress, resources, resource_translations, products, product_translations, package_items, orders, order_items, payments, webhook_events, entitlements, audit_logs, tool_usages, coupons, coupon_redemptions, sent_notifications RESTART IDENTITY CASCADE`);
 
   const catId: Record<string, string> = {};
   for (const [i, c] of CATEGORIES.entries()) {
@@ -272,13 +272,16 @@ async function main() {
     ]);
   }
 
+  // Mã giảm giá mẫu
+  await db.insert(s.coupons).values({ code: 'SINHVIEN20', percentOff: 20, maxUses: 500, onePerUser: true, note: 'Mã mẫu cho sinh viên' });
+
   const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@wyskil.com';
   const adminPass = process.env.SEED_ADMIN_PASSWORD || 'wyskil-admin-123';
   await db.insert(s.users).values({ email: adminEmail, name: 'Admin Wyskil', role: 'ADMIN', passwordHash: await bcrypt.hash(adminPass, 12) });
   await db.insert(s.users).values({ email: 'hocvien@wyskil.com', name: 'Học viên Demo', role: 'MEMBER', passwordHash: await bcrypt.hash('hocvien-123', 12) });
 
   await close();
-  console.log(`✓ Nạp xong: ${SKILLS.length} skill, ${COURSES.length} khóa, ${RESOURCES.length} tài nguyên, ${combos.length} combo, 3 gói Pro`);
+  console.log(`✓ Nạp xong: ${SKILLS.length} skill, ${COURSES.length} khóa, ${RESOURCES.length} tài nguyên, ${combos.length} combo, 3 gói Pro, mã SINHVIEN20`);
   console.log(`✓ Admin: ${adminEmail} / ${adminPass}  (đổi mật khẩu ngay)`);
   console.log('✓ Học viên demo: hocvien@wyskil.com / hocvien-123');
 }

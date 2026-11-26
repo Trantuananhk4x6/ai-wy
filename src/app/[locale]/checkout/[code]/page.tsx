@@ -26,7 +26,8 @@ export default async function CheckoutPage({ params }: { params: Promise<{ local
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
       <h1 className="text-2xl font-extrabold sm:text-3xl">{m.checkout.title.replace('{code}', order.code)}</h1>
-      <ul className="mt-4 text-sm text-mute">{items.map((i) => <li key={i.id}>• {i.nameSnapshot} – {formatVnd(i.unitPriceVnd, locale)}</li>)}</ul>
+      <ul className="mt-4 text-sm text-mute">{items.map((i) => <li key={i.id}>• {i.nameSnapshot} – {formatVnd(i.unitPriceVnd, locale)}</li>)}
+        {order.discountVnd > 0 && <li className="text-ok">• {order.couponCode}: −{formatVnd(order.discountVnd, locale)}</li>}</ul>
       <div className="mt-8">
         <QRPanel code={order.code} qrUrl={await qrImage(order.code, due)} amount={formatVnd(due, locale)} totalVnd={order.totalVnd}
           bank={bank.bank} accountNo={bank.accountNo} holder={bank.accountName} expiresAt={order.expiresAt.toISOString()}

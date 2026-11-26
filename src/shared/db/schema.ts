@@ -206,6 +206,37 @@ export const packageItems = pgTable('package_items', {
   itemId: text('item_id').notNull(),
 }, (t) => [uniqueIndex('pkg_item_unique').on(t.productId, t.itemType, t.itemId), index('pkg_item_lookup').on(t.itemType, t.itemId)]);
 
+// Mã giảm giá (FR-COM-08)
+export const coupons = pgTable('coupons', {
+  id: id(),
+  code: text('code').notNull().unique(), // luôn lưu IN HOA
+  percentOff: integer('percent_off'), // 1–100
+  amountOff: integer('amount_off'), // VND
+  minSubtotalVnd: integer('min_subtotal_vnd').notNull().default(0),
+  maxUses: integer('max_uses'), // null = không giới hạn
+  used: integer('used').notNull().default(0),
+  onePerUser: boolean('one_per_user').notNull().default(true),
+  validFrom: timestamp('valid_from', { withTimezone: true }),
+  validTo: timestamp('valid_to', { withTimezone: true }),
+  isActive: boolean('is_active').notNull().default(true),
+  note: text('note'),
+  createdAt: now('created_at'),
+});
+
+export const couponRedemptions = pgTable('coupon_redemptions', {
+  id: id(),
+  couponId: text('coupon_id').notNull().references(() => coupons.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  orderId: text('order_id').notNull(),
+  createdAt: now('created_at'),
+}, (t) => [index('coupon_red_lookup').on(t.couponId, t.userId)]);
+
+// Nhật ký thông báo đã gửi – khóa duy nhất để tác vụ định kỳ không gửi trùng
+export const sentNotifications = pgTable('sent_notifications', {
+  key: text('key').primaryKey(),
+  sentAt: now('sent_at'),
+});
+
 export const orders = pgTable('orders', {
   id: id(),
   code: text('code').notNull().unique(),
@@ -213,6 +244,7 @@ export const orders = pgTable('orders', {
   status: orderStatusEnum('status').notNull().default('PENDING'),
   subtotalVnd: integer('subtotal_vnd').notNull(),
   discountVnd: integer('discount_vnd').notNull().default(0),
+  couponCode: text('coupon_code'),
   totalVnd: integer('total_vnd').notNull(),
   paidVnd: integer('paid_vnd').notNull().default(0),
   locale: text('locale').notNull().default('vi'),

@@ -46,8 +46,12 @@ Trang quản trị: http://localhost:3000/admin
 | SEO | ✅ Meta động, canonical, hreflang + x-default, sitemap đa ngôn ngữ, robots.txt, JSON-LD (Organization, Product, Course, FAQ, Breadcrumb) | `shared/lib/seo.ts`, `sitemap.ts` |
 | Công cụ miễn phí "Có cần AI không?" | ✅ Chấm bằng luật, không tốn tiền gọi AI | `modules/marketing` |
 | Responsive | ✅ Kiểm tra ở màn 360px, 375px và 1366px, không tràn ngang | |
+| Mã giảm giá | ✅ Theo % hoặc số tiền, đơn tối thiểu, giới hạn lượt, mỗi người 1 lần, ngày bắt đầu/kết thúc; trừ lượt trong cùng transaction với đơn (không vượt lượt khi nhiều người dùng cùng lúc); đơn 0đ mở quyền ngay | `modules/commerce`, `/admin/coupons` |
+| Quản trị nội dung & bán hàng | ✅ Khóa học + bài học (vi/en, học thử, video), skill đi kèm khóa, combo (chọn thành phần, giá KM có ngày kết thúc), gói Pro (thời hạn), giá bán lẻ; biên tập viên chỉ gửi duyệt, không sửa giá | `modules/backoffice`, `/admin/courses`, `/admin/products` |
+| Email giao dịch | ✅ Đặt đơn (kèm link QR), thanh toán thành công, nhắc gia hạn Pro 7 ngày/1 ngày – song ngữ, không gửi trùng | `commerce/domain/emails.ts`, `shared/infrastructure/mailer.ts` |
+| Tác vụ định kỳ | ✅ Hết hạn đơn quá giờ, nhắc gia hạn Pro – bảo vệ bằng `CRON_SECRET` | `/api/cron/[job]`, `vercel.json` |
 
-**Để giai đoạn sau** (đã có chỗ trong SRS): admin sửa khóa học/combo/bài học (hiện nhập qua `src/shared/db/seed.ts`), đăng nhập Google, email giao dịch (Resend), đối soát định kỳ qua API SePay, hoàn tiền, mã giảm giá, trò chơi hóa, giới thiệu bạn bè, gói doanh nghiệp, thử thách 21 ngày.
+**Để giai đoạn sau** (đã có chỗ trong SRS): đăng nhập Google, đối soát định kỳ qua API SePay, hoàn tiền, quản lý tài nguyên vibe coding trong admin, trò chơi hóa, giới thiệu bạn bè, gói doanh nghiệp, thử thách 21 ngày.
 
 ---
 
@@ -69,6 +73,24 @@ Webhook khi chạy trên máy cá nhân: SePay không gọi được `localhost`
 Chi tiết và cập nhật mới nhất: https://developer.sepay.vn
 
 ---
+
+## 3b. Email và tác vụ định kỳ
+
+**Email (Resend):** tạo tài khoản resend.com, xác minh tên miền gửi, điền `RESEND_API_KEY` và `MAIL_FROM` trong `.env`. Chưa điền thì web vẫn chạy, email chỉ được ghi vào log.
+
+**Tác vụ định kỳ:** đặt `CRON_SECRET` (chuỗi ngẫu nhiên dài) trong `.env`, rồi gọi:
+
+| Đường dẫn | Việc | Nên chạy |
+|---|---|---|
+| `/api/cron/expire-orders` | Đơn chờ thanh toán quá giờ → hết hạn | 10 phút/lần |
+| `/api/cron/membership-reminders` | Email nhắc gia hạn Pro trước 7 ngày và 1 ngày | Mỗi ngày 1 lần |
+
+- **Vercel:** `vercel.json` đã khai báo sẵn. Gói miễn phí của Vercel chỉ cho chạy tác vụ định kỳ ngày 1 lần; không sao, vì đơn quá hạn vẫn tự chuyển "hết hạn" khi khách mở lại trang thanh toán.
+- **VPS:** thêm vào `crontab -e`:
+  ```
+  */10 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<tên-miền>/api/cron/expire-orders
+  0 8 * * *    curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<tên-miền>/api/cron/membership-reminders
+  ```
 
 ## 4. Lên server thật
 
@@ -93,7 +115,7 @@ Nhớ đổi: `AUTH_SECRET`, mật khẩu admin, `NEXT_PUBLIC_SITE_URL`, `NEXT_P
 | `npm test` | Test domain và use case (không cần database) |
 | `npm run lint:arch` | Kiểm tra quy tắc phụ thuộc giữa các tầng |
 | `npx drizzle-kit generate` | Sinh migration sau khi sửa `src/shared/db/schema.ts` |
-| `npm run db:migrate` | Áp migration (không xóa dữ liệu) |
+| `npm run db:migrate` | Áp migration (không xóa dữ liệu) – chạy sau mỗi lần cập nhật code có thư mục `drizzle/` mới |
 
 ## 6. Kiến trúc
 

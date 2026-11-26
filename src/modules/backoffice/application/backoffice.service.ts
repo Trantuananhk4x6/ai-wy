@@ -4,7 +4,7 @@ import { can, type Permission } from '../domain/permissions';
 import type { Actor, AdminUow, BackofficeRepository, PaymentQueries, SkillInput } from './ports';
 
 /** Use case quản trị: kiểm tra quyền ở tầng nghiệp vụ (không chỉ ở giao diện) + ghi nhật ký */
-export function makeBackofficeService(d: { repo: BackofficeRepository; uow: AdminUow; payments: PaymentQueries }) {
+export function makeBackofficeService(d: { repo: BackofficeRepository; uow: AdminUow; payments: PaymentQueries; onPaid?: (orderId: string) => Promise<void> }) {
   const assert = (a: Actor, p: Permission) => { if (!can(a.role, p)) throw new DomainError('FORBIDDEN', `${a.role} thiếu quyền ${p}`); };
 
   return {
@@ -25,21 +25,24 @@ export function makeBackofficeService(d: { repo: BackofficeRepository; uow: Admi
         return changed;
       });
       await d.repo.audit(a.id, 'ORDER_CONFIRM_MANUAL', 'order', orderId, { note });
+      if (ok) await d.onPaid?.(orderId);
       return ok;
     },
 
     /** Gán giao dịch chưa khớp vào đơn: đủ tiền → PAID, thiếu → PARTIAL (không bao giờ đoán theo số tiền + thời gian) */
     async assignPayment(a: Actor, paymentId: string, orderCode: string) {
       assert(a, 'payments.assign');
-      await d.uow(async (r) => {
+      const paidOrderId = await d.uow(async (r) => {
         const p = await r.findPayment(paymentId);
         const o = await r.findOrderByCode(orderCode);
         if (!p || p.matchStatus !== 'UNMATCHED') throw new DomainError('PAYMENT_NOT_ASSIGNABLE');
         if (!o) throw new DomainError('NOT_FOUND');
         const paid = o.paidVnd + p.amountVnd;
-        if (paid >= o.totalVnd) await r.fulfill(o.id, paid); else await r.setPartial(o.id, paid);
+        const done = paid >= o.totalVnd ? await r.fulfill(o.id, paid) : (await r.setPartial(o.id, paid), false);
         await r.resolvePayment(paymentId, { orderId: o.id, note: `Gán tay bởi ${a.email}` });
+        return done ? o.id : null;
       });
+      if (paidOrderId) await d.onPaid?.(paidOrderId);
       await d.repo.audit(a.id, 'PAYMENT_ASSIGN', 'payment', paymentId, { orderCode });
     },
 

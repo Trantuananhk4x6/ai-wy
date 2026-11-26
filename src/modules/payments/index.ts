@@ -2,7 +2,7 @@ import 'server-only';
 import { getDb, transaction } from '@/shared/db/client';
 import { env } from '@/shared/config/env';
 import { telegramNotifier } from '@/shared/infrastructure/telegram-notifier';
-import { commerceRepos, fulfillOrder } from '@/modules/commerce';
+import { commerceRepos, fulfillOrder, orderEvents } from '@/modules/commerce';
 import { makeSepayProcessor } from './application/sepay.processor';
 import { makePaymentRepository } from './infrastructure/payment.repository';
 import { verifySepayApiKey, verifySepayHmac } from './domain/sepay';
@@ -15,6 +15,7 @@ export const processSepay = makeSepayProcessor({
   events: paymentRepository,
   notifier: telegramNotifier,
   expectedAccount: () => env().BANK_ACCOUNT_NO,
+  onPaid: orderEvents.paid,
   uow: (fn) => transaction((tx) => {
     const db = () => Promise.resolve(tx);
     const c = commerceRepos(db);

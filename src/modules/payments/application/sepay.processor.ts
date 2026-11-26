@@ -7,7 +7,7 @@ import type { Notifier, PaymentRepository, PaymentUow } from './ports';
  * gửi lại cùng giao dịch → trả đúng kết quả lần đầu, không cấp quyền 2 lần.
  * Trả về verdict: true = giao dịch này thanh toán xong một đơn.
  */
-export function makeSepayProcessor(d: { events: PaymentRepository; uow: PaymentUow; notifier: Notifier; expectedAccount: () => string }) {
+export function makeSepayProcessor(d: { events: PaymentRepository; uow: PaymentUow; notifier: Notifier; expectedAccount: () => string; onPaid?: (orderId: string) => Promise<void> }) {
   return async function process(payload: SepayPayload): Promise<boolean> {
     const externalId = String(payload.id);
     const seen = await d.events.findEvent('SEPAY', externalId);
@@ -33,9 +33,10 @@ export function makeSepayProcessor(d: { events: PaymentRepository; uow: PaymentU
         referenceCode: payload.referenceCode || null, content: (payload.content || '').slice(0, 500), transactionDate: payload.transactionDate, matched: ok, note,
       });
       await r.payments.recordEvent('SEPAY', externalId, ok);
-      return { ok, note };
+      return { ok, note, orderId };
     });
 
+    if (result.ok && result.orderId) await d.onPaid?.(result.orderId);
     if (result.ok) await d.notifier.notify(`✅ Đơn ${code} đã thanh toán ${amount.toLocaleString('vi-VN')}đ`);
     else if (result.note !== 'NOT_INCOMING') await d.notifier.notify(`⚠️ Giao dịch chưa khớp: ${amount.toLocaleString('vi-VN')}đ, mã "${code || '—'}", lý do ${result.note}`);
     return result.ok;

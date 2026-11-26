@@ -36,3 +36,44 @@ export interface AdminTxRepos {
 }
 export type AdminUow = <T>(fn: (r: AdminTxRepos) => Promise<T>) => Promise<T>;
 export interface PaymentQueries { listUnmatched(limit: number): Promise<UnmatchedPayment[]> }
+
+// ---------- Khóa học / bài học ----------
+export interface CourseTextInput { title: string; slug: string; subtitle: string; description: string; outcomes: string[] }
+export interface CourseInput {
+  id?: string; categoryId: string | null; level: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'; durationMin: number; isProLibrary: boolean; includeSkills: boolean;
+  teaserId: string | null; status: 'DRAFT' | 'REVIEW' | 'PUBLISHED' | 'ARCHIVED'; priceVnd: number; skillIds: string[];
+  texts: Partial<Record<'vi' | 'en', CourseTextInput>>;
+}
+export interface LessonTextInput { title: string; slug: string; content: string }
+export interface LessonInput { id?: string; courseId: string; sortOrder: number; isFreePreview: boolean; videoId: string | null; durationSec: number; texts: Partial<Record<'vi' | 'en', LessonTextInput>> }
+export interface CourseAdminRow { id: string; titleVi: string | null; locales: string[]; status: string; lessons: number; price: number | null }
+
+// ---------- Sản phẩm (combo, Pro) ----------
+export interface ProductTextInput { name: string; slug: string; description: string }
+export interface ProductInput {
+  id?: string; type: 'COMBO' | 'MEMBERSHIP'; priceVnd: number; salePriceVnd: number | null; saleEndsAt: Date | null; accessDays: number | null;
+  isActive: boolean; isFeatured: boolean; sortOrder: number; items: { type: 'COURSE' | 'SKILL' | 'RESOURCE'; id: string }[];
+  texts: Partial<Record<'vi' | 'en', ProductTextInput>>;
+}
+export interface ProductAdminRow { id: string; type: string; nameVi: string | null; priceVnd: number; salePriceVnd: number | null; accessDays: number | null; isActive: boolean; items: number }
+export interface CatalogOption { type: 'COURSE' | 'SKILL' | 'RESOURCE'; id: string; title: string; priceVnd: number | null }
+
+// ---------- Mã giảm giá ----------
+export interface CouponInput { code: string; percentOff: number | null; amountOff: number | null; minSubtotalVnd: number; maxUses: number | null; onePerUser: boolean; validFrom: Date | null; validTo: Date | null; note: string | null }
+export interface CouponAdminRow extends CouponInput { id: string; used: number; isActive: boolean }
+
+export interface ContentRepository {
+  courses(): Promise<CourseAdminRow[]>;
+  courseForEdit(id: string): Promise<(CourseInput & { lessons: (LessonInput & { id: string })[] }) | null>;
+  saveCourse(input: CourseInput): Promise<string>;
+  saveLesson(input: LessonInput): Promise<string>;
+  deleteLesson(id: string): Promise<void>;
+  products(): Promise<ProductAdminRow[]>;
+  productForEdit(id: string): Promise<ProductInput | null>;
+  saveProduct(input: ProductInput): Promise<string>;
+  catalogOptions(): Promise<CatalogOption[]>;
+  coupons(): Promise<CouponAdminRow[]>;
+  couponExists(code: string): Promise<boolean>;
+  createCoupon(input: CouponInput): Promise<string>;
+  setCouponActive(id: string, active: boolean): Promise<void>;
+}

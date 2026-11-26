@@ -1,13 +1,18 @@
 import 'server-only';
 import { getDb, transaction } from '@/shared/db/client';
-import { commerceRepos, fulfillOrder } from '@/modules/commerce';
+import { commerceRepos, fulfillOrder, orderEvents } from '@/modules/commerce';
 import { paymentRepository, paymentRepositoryFor } from '@/modules/payments';
 import { makeBackofficeService } from './application/backoffice.service';
 import { makeBackofficeRepository } from './infrastructure/backoffice.repository';
+import { makeContentAdminService } from './application/content.service';
+import { makeContentRepository } from './infrastructure/content.repository';
+
+const repo = makeBackofficeRepository(getDb);
 
 export const backofficeService = makeBackofficeService({
-  repo: makeBackofficeRepository(getDb),
+  repo,
   payments: paymentRepository,
+  onPaid: orderEvents.paid,
   uow: (fn) => transaction((tx) => {
     const db = () => Promise.resolve(tx);
     const c = commerceRepos(db);
@@ -23,3 +28,5 @@ export const backofficeService = makeBackofficeService({
     });
   }),
 });
+
+export const contentAdmin = makeContentAdminService({ content: makeContentRepository(getDb), audit: repo.audit });
