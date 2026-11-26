@@ -1,0 +1,65 @@
+import type { Metadata, Viewport } from 'next';
+import type { ReactNode } from 'react';
+import { notFound } from 'next/navigation';
+import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { routing } from '@/i18n/routing';
+import { Header } from '@/components/Header';
+import { Footer } from '@/components/Footer';
+import { AlternatesProvider } from '@/components/Alternates';
+import { siteUrl, jsonLd } from '@/lib/seo';
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export const viewport: Viewport = { themeColor: '#070b1f', width: 'device-width', initialScale: 1 };
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'meta' });
+  return {
+    metadataBase: new URL(siteUrl()),
+    title: { default: t('title'), template: '%s · Wyskil' },
+    description: t('description'),
+    applicationName: 'Wyskil',
+    openGraph: { siteName: 'Wyskil', type: 'website', locale: locale === 'vi' ? 'vi_VN' : 'en_US', title: t('title'), description: t('description') },
+    twitter: { card: 'summary_large_image', title: t('title'), description: t('description') },
+    alternates: { canonical: `/${locale}`, languages: { vi: '/vi', en: '/en', 'x-default': '/vi' } },
+    icons: { icon: '/favicon.svg' },
+  };
+}
+
+export default async function LocaleLayout({ children, params }: { children: ReactNode; params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  setRequestLocale(locale);
+  const org = {
+    '@context': 'https://schema.org', '@type': 'Organization', name: 'Wyskil', url: siteUrl(),
+    slogan: 'Use AI wisely', logo: `${siteUrl()}/favicon.svg`,
+  };
+  const site = {
+    '@context': 'https://schema.org', '@type': 'WebSite', name: 'Wyskil', url: `${siteUrl()}/${locale}`, inLanguage: locale,
+  };
+  return (
+    <html lang={locale}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
+        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(org)} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(site)} />
+      </head>
+      <body className="min-h-screen flex flex-col">
+        <div className="bg-aurora" aria-hidden />
+        <NextIntlClientProvider>
+          <AlternatesProvider>
+            <Header />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </AlternatesProvider>
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

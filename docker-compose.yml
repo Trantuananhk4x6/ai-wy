@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wyskil
+      POSTGRES_PASSWORD: wyskil
+      POSTGRES_DB: wyskil
+    ports:
+      - "5432:5432"
+    volumes:
+      - wyskil_pg:/var/lib/postgresql/data
+volumes:
+  wyskil_pg:
