@@ -2,8 +2,13 @@
 import { useState } from 'react';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { Link } from '@/shared/i18n/navigation';
+import type { AppPathname } from '@/shared/i18n/routing';
 
-type Item = { href: '/skills' | '/courses' | '/resources' | '/blog' | '/pricing' | '/tools/need-ai'; label: string };
+// Lấy luôn danh sách đường dẫn đã khai báo trong routing, để thêm mục vào menu
+// chính không phải sửa cả hai nơi (và quên một nơi thì không biên dịch được).
+// Bỏ route động (`/blog/[slug]`…) vì mục menu là href trần, không có tham số.
+type StaticPathname = Exclude<AppPathname, `${string}[${string}`>;
+type Item = { href: StaticPathname; label: string };
 
 export function MobileMenu({ items, loginLabel }: { items: Item[]; loginLabel: string | null }) {
   const [open, setOpen] = useState(false);

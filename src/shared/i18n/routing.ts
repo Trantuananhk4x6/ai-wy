@@ -26,6 +26,15 @@ export const routing = defineRouting({
     '/terms': { vi: '/dieu-khoan', en: '/terms' },
     '/privacy': { vi: '/bao-mat', en: '/privacy' },
     '/refund': { vi: '/hoan-tien', en: '/refund' },
+
+    // Giai đoạn 3
+    '/referrals': { vi: '/moi-ban', en: '/referrals' },
+    '/achievements': { vi: '/thanh-tich', en: '/achievements' },
+    '/leaderboard': { vi: '/bang-xep-hang', en: '/leaderboard' },
+    '/u/[slug]': { vi: '/u/[slug]', en: '/u/[slug]' },
+    '/business': { vi: '/doanh-nghiep', en: '/business' },
+    '/teams/[orgId]': { vi: '/nhom/[orgId]', en: '/teams/[orgId]' },
+    '/teams/invite/[token]': { vi: '/nhom/loi-moi/[token]', en: '/teams/invite/[token]' },
   },
 });
 

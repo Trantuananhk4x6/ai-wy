@@ -22,6 +22,7 @@ import type {
 import type {
   AssistantCatalogReader,
   AssistantCommercePort,
+  AssistantLibraryPort,
   AssistantLlmPort,
   AssistantPaymentPort,
   AssistantRateLimiter,
@@ -33,6 +34,7 @@ import type {
 type Deps = {
   catalog: AssistantCatalogReader;
   commerce: AssistantCommercePort;
+  library: AssistantLibraryPort;
   payments: AssistantPaymentPort;
   llm: AssistantLlmPort;
   limiter: AssistantRateLimiter;
@@ -140,6 +142,10 @@ export function makeAssistantService(d: Deps) {
       '3. Never fabricate prices, productIds, discounts, or payment confirmations.',
       '4. Output MUST be valid JSON with exact keys:',
       '{ "reply": string, "recommendedProductIds": string[], "addProductId": string | null, "couponCode": string | null, "prepareCheckout": boolean, "quickLinkHrefs": string[] }',
+      'ADVICE RULES:',
+      '5. A catalog item with "alreadyOwned": true is ALREADY OWNED by this user. Never try to sell it again and never put it in recommendedProductIds or addProductId. Say they already have it and point them to their library instead.',
+      '6. Recommend at most 3 items, and only ones that match what the user actually described. Fewer, well-matched items close more orders than a long list.',
+      '7. If nothing in the catalog genuinely fits, say so plainly and ask one clarifying question. Do not push an unrelated item.',
     ].join('\n');
   }
 
@@ -185,7 +191,7 @@ export function makeAssistantService(d: Deps) {
       const paths = d.urls.staticPaths(locale);
 
       // 1. Optional LLM enhancement (only when API key configured, with strict isolation + allowlist validation)
-      if (d.llm.isEnabled() && !['CHECK_CART', 'CHECK_ORDERS'].includes(parsed.intent)) {
+      if (d.llm.isEnabled() && !['CHECK_CART', 'CHECK_ORDERS', 'CHECK_LIBRARY'].includes(parsed.intent)) {
         const nonce = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
         const safeHistory = (input.history ?? [])
           .slice(-6)
@@ -194,6 +200,21 @@ export function makeAssistantService(d: Deps) {
           .filter((h) => h.content.length > 0 && inspectUserMessage(h.content).ok);
 
         const topCandidates = matchCatalogProducts(inspection.sanitized, catalog, { limit: 12 });
+
+        /*
+         * Đánh dấu món người dùng ĐÃ có thay vì ẩn đi: lời khuyên tốt là "bạn có
+         * khóa này rồi, học ngay tại đây" chứ không phải im lặng bỏ qua rồi khách
+         * tự hỏi sao không thấy. Ẩn đi còn làm trợ lý tư vấn lệch nhu cầu thật.
+         */
+        // Khớp theo (loại, slug) vì danh mục công khai không mang id tài nguyên gốc
+        const ownedKeys = input.user
+          ? await d.library.owned(input.user.id, locale).then((lib) => new Set([
+            ...lib.courses.map((c) => `COURSE:${c.slug}`),
+            ...lib.skills.map((s) => `SKILL:${s.slug}`),
+            ...lib.resources.map((r) => `RESOURCE:${r.slug}`),
+          ]))
+          : new Set<string>();
+
         const contextPayload = {
           currentPath: safePath,
           loggedIn: !!input.user,
@@ -206,6 +227,7 @@ export function makeAssistantService(d: Deps) {
             priceVnd: p.priceVnd,
             isFree: p.isFree,
             href: p.href,
+            alreadyOwned: ownedKeys.has(`${p.kind}:${p.slug}`),
           })),
           allowedLinks: Object.values(paths),
         };
@@ -279,6 +301,64 @@ export function makeAssistantService(d: Deps) {
           locale,
           recommendations: [],
           quickLinks: overview.links,
+          suggestions: defaultSuggestions(locale),
+          mode: 'concierge',
+        };
+      }
+
+      /*
+       * "Tôi đã mua gì" trả lời bằng dữ liệu thật, KHÔNG qua LLM: danh sách đã mua
+       * là thứ không được phép bịa, và tự dựng thì luôn đúng lại không tốn tiền gọi AI.
+       */
+      if (parsed.intent === 'CHECK_LIBRARY') {
+        if (!input.user) {
+          return {
+            reply: locale === 'en'
+              ? 'Please sign in and I will show everything you already own.'
+              : 'Bạn đăng nhập giúp mình nhé, mình sẽ liệt kê đúng những gì bạn đã có.',
+            locale,
+            recommendations: [],
+            quickLinks: [{ label: locale === 'en' ? 'Sign in' : 'Đăng nhập', href: d.urls.login(locale, safePath) }],
+            suggestions: defaultSuggestions(locale),
+            mode: 'concierge',
+          };
+        }
+
+        const lib = await d.library.owned(input.user.id, locale);
+        const total = lib.courses.length + lib.skills.length + lib.resources.length;
+        if (total === 0) {
+          return {
+            reply: locale === 'en'
+              ? 'You do not own anything yet. Tell me what work you want to speed up and I will suggest the right skill.'
+              : 'Bạn chưa sở hữu món nào. Hãy nói công việc bạn muốn làm nhanh hơn, mình gợi ý skill đúng nhu cầu nhé.',
+            locale,
+            recommendations: catalog.filter((c) => c.isFree).slice(0, 3),
+            quickLinks: [{ label: locale === 'en' ? 'Browse skills' : 'Xem skill', href: paths.skills }],
+            suggestions: defaultSuggestions(locale),
+            mode: 'concierge',
+          };
+        }
+
+        const section = (label: string, rows: { title: string }[]) =>
+          rows.length ? `\n**${label} (${rows.length})**\n${rows.slice(0, 8).map((r) => `• ${r.title}`).join('\n')}${rows.length > 8 ? `\n• …${locale === 'en' ? 'and' : 'và'} ${rows.length - 8} ${locale === 'en' ? 'more' : 'món nữa'}` : ''}` : '';
+
+        const pro = lib.membershipUntil
+          ? (locale === 'en'
+            ? `\n\nYour Pro plan is active until ${lib.membershipUntil.toLocaleDateString('en-GB')}.`
+            : `\n\nGói Pro của bạn còn hiệu lực tới ${lib.membershipUntil.toLocaleDateString('vi-VN')}.`)
+          : '';
+
+        return {
+          reply: (locale === 'en'
+            ? `You own ${total} item(s):`
+            : `Bạn đang sở hữu ${total} món:`)
+            + section(locale === 'en' ? 'Courses' : 'Khóa học', lib.courses)
+            + section(locale === 'en' ? 'Skills' : 'Skill', lib.skills)
+            + section(locale === 'en' ? 'Resources' : 'Tài nguyên', lib.resources)
+            + pro,
+          locale,
+          recommendations: [],
+          quickLinks: [{ label: locale === 'en' ? 'Open my library' : 'Vào thư viện của tôi', href: d.urls.library(locale) }],
           suggestions: defaultSuggestions(locale),
           mode: 'concierge',
         };

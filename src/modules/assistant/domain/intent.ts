@@ -7,6 +7,7 @@ export type UserIntent =
   | 'APPLY_COUPON'
   | 'CHECK_CART'
   | 'CHECK_ORDERS'
+  | 'CHECK_LIBRARY'
   | 'GUIDE'
   | 'RECOMMEND'
   | 'GREETING';
@@ -49,6 +50,18 @@ export function parseUserIntent(sanitizedText: string): ParsedIntent {
 
   if (/\b(don hang cua toi|kiem tra don|trang thai don|my orders|order status|lich su mua)\b/.test(plain)) {
     return { intent: 'CHECK_ORDERS', couponCode, confirmPhrase, wantsFreeOnly };
+  }
+
+  /*
+   * "Tôi đã mua gì" khác "đơn hàng của tôi": người hỏi muốn biết mình học được gì,
+   * không phải trạng thái thanh toán. Đặt SAU CHECK_ORDERS để "lịch sử mua" vẫn ra
+   * danh sách đơn, và chặn trường hợp đang muốn MUA ("mua khóa nào thì tốt").
+   */
+  if (
+    /\b(da mua|da so huu|khoa hoc cua toi|skill cua toi|thu vien cua toi|thu vien|hoc duoc gi|toi co gi|my library|my courses|purchased|i own|already bought)\b/.test(plain)
+    && !/\b(nen mua|muon mua|can mua|chot don|thanh toan|gia bao nhieu|should buy|want to buy)\b/.test(plain)
+  ) {
+    return { intent: 'CHECK_LIBRARY', couponCode, confirmPhrase, wantsFreeOnly };
   }
 
   if (/\b(huong dan|cach dung|cach su dung|cach mua|cach hoc|lam sao|hoan tien|3 thiet bi|chinh sach|how to|guide|tutorial|co can ai)\b/.test(plain)) {

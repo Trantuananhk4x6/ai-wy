@@ -9,6 +9,8 @@ import { Footer } from '@/app/_shell/Footer';
 import { AlternatesProvider } from '@/shared/ui/Alternates';
 import { AmbientBackdrop } from '@/shared/ui/Motion';
 import { AiConcierge } from '@/modules/assistant/ui/AiConcierge';
+import { ContactDock } from '@/app/_shell/ContactDock';
+import { publicContactLinks } from '@/shared/config/env';
 import { siteUrl, jsonLd } from '@/shared/lib/seo';
 
 export function generateStaticParams() {
@@ -36,6 +38,8 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
+  const tc = await getTranslations('common');
+  const contact = publicContactLinks();
   const org = {
     '@context': 'https://schema.org', '@type': 'Organization', name: 'Wyskil', url: siteUrl(),
     slogan: 'Use AI wisely', logo: `${siteUrl()}/favicon.svg`,
@@ -64,6 +68,14 @@ export default async function LocaleLayout({ children, params }: { children: Rea
             <main className="flex-1">{children}</main>
             <Footer />
             <AiConcierge />
+            {/* Link liên hệ đọc ở máy chủ rồi truyền xuống: component client không chạm cấu hình */}
+            <ContactDock
+              links={contact}
+              labels={{
+                open: tc('contactOpen'), close: tc('contactClose'),
+                zalo: tc('contactZalo'), facebook: tc('contactFacebook'), call: tc('contactCall'),
+              }}
+            />
           </AlternatesProvider>
         </NextIntlClientProvider>
       </body>

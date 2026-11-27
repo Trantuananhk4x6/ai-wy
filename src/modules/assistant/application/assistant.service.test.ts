@@ -3,11 +3,18 @@ import assert from 'node:assert/strict';
 import { makeAssistantService } from './assistant.service';
 import type { PublicCatalogProduct } from '../domain/types';
 
-function makeFixture() {
+function makeFixture(owned: {
+  courses?: { id: string; title: string; slug: string }[];
+  skills?: { id: string; title: string; slug: string }[];
+  membershipUntil?: Date | null;
+} = {}) {
   const cart: string[] = [];
   let coupon: string | null = null;
   let llmCalled = false;
   let orderCount = 0;
+  const ownedCourses = owned.courses ?? [];
+  const ownedSkills = owned.skills ?? [];
+  const membershipUntil = owned.membershipUntil ?? null;
 
   const catalogItems: PublicCatalogProduct[] = [
     {
@@ -76,6 +83,16 @@ function makeFixture() {
       },
       async orderItems() { return [{ nameSnapshot: 'Pro 1 năm', unitPriceVnd: 790000 }]; },
       async recentOrders() { return []; },
+    },
+    library: {
+      async owned() {
+        return {
+          courses: ownedCourses,
+          skills: ownedSkills,
+          resources: [],
+          membershipUntil: membershipUntil,
+        };
+      },
     },
     payments: {
       qrImage: async (code) => `data:image/svg+xml;base64,${code}`,
@@ -161,5 +178,42 @@ describe('assistant service', () => {
     const { svc } = makeFixture();
     await assert.rejects(() => svc.confirmOrder({ user: null, locale: 'vi', agreedToTerms: true }), /UNAUTHORIZED/);
     await assert.rejects(() => svc.confirmOrder({ user: { id: 'u1', name: 'An' }, locale: 'vi', agreedToTerms: false }), /TERMS_REQUIRED/);
+  });
+
+  // "Tôi đã mua gì" – trả lời bằng dữ liệu thật, không qua LLM
+  it('lists what the user already owns, without calling the LLM', async () => {
+    const { svc, wasLlmCalled } = makeFixture({
+      courses: [{ id: 'c1', title: 'Vibe coding cho người mới', slug: 'vibe-coding' }],
+      skills: [{ id: 's1', title: 'Kịch bản TikTok 30 giây bán hàng', slug: 'kich-ban-tiktok-30-giay' }],
+      membershipUntil: new Date('2027-03-01T00:00:00Z'),
+    });
+    const res = await svc.chat({ message: 'tôi đã mua khóa học nào rồi?', locale: 'vi', user: { id: 'u1', name: 'An' }, clientKey: 'ip1' });
+
+    assert.match(res.reply, /2 món/);
+    assert.match(res.reply, /Vibe coding cho người mới/);
+    assert.match(res.reply, /Kịch bản TikTok 30 giây/);
+    assert.match(res.reply, /Pro/, 'phải nói gói Pro còn hiệu lực tới khi nào');
+    assert.ok(res.quickLinks.some((l) => l.href.includes('tai-khoan')));
+    assert.equal(wasLlmCalled(), false, 'danh sách đã mua không được phép bịa nên không đi qua LLM');
+  });
+
+  it('asks guests to sign in instead of guessing their library', async () => {
+    const { svc } = makeFixture();
+    const res = await svc.chat({ message: 'khóa học của tôi đâu', locale: 'vi', user: null, clientKey: 'ip1' });
+    assert.match(res.reply, /đăng nhập/i);
+    assert.ok(res.quickLinks.some((l) => l.href.includes('dang-nhap')));
+  });
+
+  it('nudges an empty library toward free skills, not a hard sell', async () => {
+    const { svc } = makeFixture();
+    const res = await svc.chat({ message: 'thư viện của tôi có gì', locale: 'vi', user: { id: 'u1', name: 'An' }, clientKey: 'ip1' });
+    assert.match(res.reply, /chưa sở hữu/i);
+  });
+
+  // "mua khóa nào thì tốt" là ý định MUA, không phải xem thư viện
+  it('does not mistake buying intent for a library check', async () => {
+    const { svc } = makeFixture({ courses: [{ id: 'c1', title: 'Khóa A', slug: 'khoa-a' }] });
+    const res = await svc.chat({ message: 'tôi nên mua khóa học nào?', locale: 'vi', user: { id: 'u1', name: 'An' }, clientKey: 'ip1' });
+    assert.doesNotMatch(res.reply, /Bạn đang sở hữu/);
   });
 });

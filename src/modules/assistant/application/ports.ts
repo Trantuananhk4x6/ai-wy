@@ -48,6 +48,22 @@ export interface AssistantCommercePort {
   recentOrders(userId: string): Promise<{ code: string; status: string; totalVnd: number; createdAt: Date }[]>;
 }
 
+/**
+ * Thư viện của người dùng: những gì họ ĐÃ có quyền xem.
+ *
+ * Trợ lý cần biết cái này vì hai lý do: trả lời được "tôi đã mua khóa nào",
+ * và không chào bán lại thứ người ta đã có — chào bán trùng là cách nhanh nhất
+ * làm khách mất lòng tin vào lời tư vấn.
+ */
+export interface AssistantLibraryPort {
+  owned(userId: string, locale: LocaleCode): Promise<{
+    courses: { id: string; title: string; slug: string }[];
+    skills: { id: string; title: string; slug: string }[];
+    resources: { id: string; title: string; slug: string }[];
+    membershipUntil: Date | null;
+  }>;
+}
+
 export interface AssistantPaymentPort {
   qrImage(orderCode: string, amountVnd: number): Promise<string>;
   bankInfo(): { bank: string; accountNo: string; accountName: string };

@@ -19,11 +19,15 @@ export async function Header() {
     { href: '/blog' as const, label: t('blog') },
     { href: '/pricing' as const, label: t('pricing') },
     { href: '/tools/need-ai' as const, label: t('tools') },
+    // Đường vào trò chơi hóa: /leaderboard là trang công khai, từ đó có link sang /achievements.
+    { href: '/leaderboard' as const, label: t('leaderboard') },
+    // TODO(giai đoạn 3): mở lại khi có trang /business. Nghiệp vụ đã xong ở modules/teams.
+    // { href: '/business' as const, label: t('business') },
   ];
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-base/75 backdrop-blur-xl supports-[backdrop-filter]:bg-base/65">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5 font-display text-lg font-extrabold tracking-tight" aria-label="Wyskil">
+        <Link href="/" className="flex min-h-10 items-center gap-2.5 font-display text-lg font-extrabold tracking-tight" aria-label="Wyskil">
           <span className="grid h-8 w-8 place-items-center rounded-lg border border-white/15 bg-white/[0.04]">
             <svg width="20" height="20" viewBox="0 0 64 64" aria-hidden>
               <path d="M12 20l9 26 11-20 11 20 9-26" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -45,9 +49,9 @@ export async function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <SearchPalette placeholder={t('search')} />
-          <OpenAssistantButton label="AI" className="hidden sm:inline-flex !min-h-9 !px-2.5 text-xs" />
+          <OpenAssistantButton label="AI" className="hidden sm:inline-flex !min-h-10 !px-2.5 text-xs" />
           <LocaleSwitcher />
-          <Link href="/cart" className="relative btn btn-ghost !px-3 !min-h-9" aria-label={t('cart')}>
+          <Link href="/cart" className="relative btn btn-ghost !px-3 !min-h-10" aria-label={t('cart')}>
             <ShoppingBag size={16} />
             {cartCount > 0 && (
               <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-cyan px-1 text-[10px] font-bold text-base tabular-nums">
@@ -56,12 +60,12 @@ export async function Header() {
             )}
           </Link>
           {user ? (
-            <Link href="/account" className="btn btn-ghost !px-3 !min-h-9 gap-2 text-xs font-semibold" aria-label={t('account')}>
+            <Link href="/account" className="btn btn-ghost !px-3 !min-h-10 gap-2 text-xs font-semibold" aria-label={t('account')}>
               <UserRound size={15} />
               <span className="hidden sm:inline">{t('account')}</span>
             </Link>
           ) : (
-            <Link href="/login" className="hidden sm:inline-flex btn btn-primary !min-h-9 text-sm">{t('login')}</Link>
+            <Link href="/login" className="hidden sm:inline-flex btn btn-primary !min-h-10 text-sm">{t('login')}</Link>
           )}
           <MobileMenu items={nav.map((n) => ({ ...n }))} loginLabel={user ? null : t('login')} />
         </div>

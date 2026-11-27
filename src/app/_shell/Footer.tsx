@@ -18,21 +18,21 @@ export async function Footer() {
         </div>
         <div className="text-sm">
           <p className="mb-3 font-display font-semibold">Wyskil</p>
-          <ul className="space-y-2.5 text-mute">
-            <li><Link href="/skills" className="transition-colors hover:text-ink">{nav('skills')}</Link></li>
-            <li><Link href="/courses" className="transition-colors hover:text-ink">{nav('courses')}</Link></li>
-            <li><Link href="/resources" className="transition-colors hover:text-ink">{nav('resources')}</Link></li>
-            <li><Link href="/blog" className="transition-colors hover:text-ink">{nav('blog')}</Link></li>
-            <li><Link href="/pricing" className="transition-colors hover:text-ink">{nav('pricing')}</Link></li>
-            <li><Link href="/tools/need-ai" className="transition-colors hover:text-ink">{nav('tools')}</Link></li>
+          <ul className="space-y-0.5 text-mute">
+            <li><Link href="/skills" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('skills')}</Link></li>
+            <li><Link href="/courses" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('courses')}</Link></li>
+            <li><Link href="/resources" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('resources')}</Link></li>
+            <li><Link href="/blog" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('blog')}</Link></li>
+            <li><Link href="/pricing" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('pricing')}</Link></li>
+            <li><Link href="/tools/need-ai" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('tools')}</Link></li>
           </ul>
         </div>
         <div className="text-sm">
           <p className="mb-3 font-display font-semibold">{t('legal')}</p>
-          <ul className="space-y-2.5 text-mute">
-            <li><Link href="/terms" className="transition-colors hover:text-ink">{t('terms')}</Link></li>
-            <li><Link href="/privacy" className="transition-colors hover:text-ink">{t('privacy')}</Link></li>
-            <li><Link href="/refund" className="transition-colors hover:text-ink">{t('refund')}</Link></li>
+          <ul className="space-y-0.5 text-mute">
+            <li><Link href="/terms" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{t('terms')}</Link></li>
+            <li><Link href="/privacy" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{t('privacy')}</Link></li>
+            <li><Link href="/refund" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{t('refund')}</Link></li>
           </ul>
           <p className="mt-6 text-xs text-mute">{t('company')}: {process.env.NEXT_PUBLIC_COMPANY_NAME || 'CÔNG TY …'}</p>
         </div>

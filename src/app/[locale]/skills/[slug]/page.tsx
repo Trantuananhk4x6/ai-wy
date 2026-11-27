@@ -5,7 +5,7 @@ import { catalogService } from '@/modules/catalog';
 import { getCurrentUser } from '@/modules/identity';
 import { PromptBlock } from '@/modules/catalog/ui/PromptBlock';
 import { BuyBox } from '@/modules/commerce/ui/BuyBox';
-import { alternates, jsonLd, localizedPath, siteUrl } from '@/shared/lib/seo';
+import { alternates, faqJsonLd, jsonLd, localizedPath, siteUrl } from '@/shared/lib/seo';
 import { SetAlternates } from '@/shared/ui/Alternates';
 import { Badge } from '@/shared/ui/primitives';
 import { Link } from '@/shared/i18n/navigation';
@@ -45,6 +45,19 @@ export default async function SkillPage({ params }: P) {
     url: siteUrl() + altUrls[locale],
     offers: { '@type': 'Offer', priceCurrency: 'VND', price: d.isFree ? 0 : price?.price ?? 0, availability: 'https://schema.org/InStock' },
   };
+  /*
+   * AEO: cặp hỏi–đáp để ChatGPT / Perplexity / Google AI Overviews trích dẫn được.
+   * Dùng đúng nội dung đã hiển thị trên trang, KHÔNG sinh thêm câu trả lời: schema
+   * nói khác nội dung người đọc thấy là lý do bị phạt xếp hạng.
+   * Câu lệnh và file trả phí cố ý nằm ngoài – chỉ phần mô tả công khai vào đây.
+   */
+  const faqLd = faqJsonLd([
+    { q: t('faq_problem'), a: tr.problem },
+    { q: t('faq_audience'), a: tr.audience },
+    { q: t('faq_prereq'), a: tr.prerequisites },
+    { q: t('faq_notAI'), a: tr.whenNotToUseAI },
+  ]);
+
   const crumbs = {
     '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Wyskil', item: `${siteUrl()}/${locale}` },
@@ -58,6 +71,7 @@ export default async function SkillPage({ params }: P) {
       <SetAlternates map={altUrls} />
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(productLd)} />
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(crumbs)} />
+      {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(faqLd)} />}
       <nav className="text-sm text-mute"><Link href="/skills" className="hover:text-ink">{t('list')}</Link> / <span className="text-ink">{tr.title}</span></nav>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_320px]">
