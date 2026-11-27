@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
 import { commerceJobs } from '@/modules/commerce';
+import { gamificationJobs } from '@/modules/gamification';
+import { paymentJobs } from '@/modules/payments';
 import { env } from '@/shared/config/env';
 import { logger } from '@/shared/lib/logger';
 
@@ -10,6 +12,10 @@ const JOBS: Record<string, () => Promise<unknown>> = {
   'expire-orders': () => commerceJobs.expireOrders(),
   'membership-reminders': () => commerceJobs.remindMemberships(),
   'retry-drive-grants': () => commerceJobs.retryDriveGrants(),
+  // FR-COM-14: bắt các khoản tiền mà webhook SePay bị lỡ
+  'reconcile-sepay': () => paymentJobs.reconcileSepay(),
+  // FR-GAM-01: nhắc lúc 20:00 giờ Việt Nam cho người sắp mất chuỗi ngày học
+  'streak-reminders': () => gamificationJobs.remindStreaks(),
 };
 
 function authorized(req: Request) {

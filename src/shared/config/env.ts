@@ -46,6 +46,13 @@ const EnvSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   OPENAI_API_KEY: z.string().default(''),
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
+
+  // Đối soát định kỳ qua API SePay (FR-COM-14). Bỏ trống → tác vụ đối soát bỏ qua, webhook vẫn chạy.
+  SEPAY_API_TOKEN: z.string().default(''),
+  SEPAY_API_BASE: z.string().default('https://my.sepay.vn'),
+  // Khoá mã hoá số tài khoản nhận hoàn tiền (UC-16). Tạo bằng: openssl rand -hex 32
+  REFUND_ENCRYPTION_KEY: z.string().default(''),
+
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -67,3 +74,21 @@ export function env(): Env {
 
 /** Chỉ dùng trong test */
 export function resetEnvCache() { cached = null; }
+
+/**
+ * Link liên hệ công khai (Zalo, Facebook, số điện thoại) cho cụm nút nổi.
+ *
+ * Đọc riêng, KHÔNG qua `env()`: đây là thông tin công khai, không phải bí mật, mà
+ * `env()` bắt buộc `AUTH_SECRET` hợp lệ khi chạy production. Nếu dùng `env()` thì
+ * mỗi lần dựng bản production mà chưa có `.env` sẽ vỡ ngay ở layout – một cụm nút
+ * trang trí không đáng kéo theo ràng buộc đó.
+ *
+ * Bỏ trống link nào thì nút đó không hiện.
+ */
+export function publicContactLinks(): { zaloUrl: string; facebookUrl: string; phone: string } {
+  return {
+    zaloUrl: (process.env.CONTACT_ZALO_URL ?? '').trim(),
+    facebookUrl: (process.env.CONTACT_FACEBOOK_URL ?? '').trim(),
+    phone: (process.env.CONTACT_PHONE ?? '').trim(),
+  };
+}
