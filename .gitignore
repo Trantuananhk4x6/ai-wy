@@ -6,3 +6,11 @@ node_modules
 next-env.d.ts
 /src/generated
 .data
+
+# Claude Code – cau hinh ca nhan, khong commit
+.claude/settings.local.json
+_out
+.codegraph
+.playwright-mcp
+.claude/dsh.cmd
+.claude/dsh-account.yml

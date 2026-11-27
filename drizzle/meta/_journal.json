@@ -15,6 +15,34 @@
       "when": 1795745236960,
       "tag": "0001_blog_and_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795752153067,
+      "tag": "0002_giai_doan_3",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795756283020,
+      "tag": "0003_b2b_seat_product",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795767122835,
+      "tag": "0004_bundle_rules_price_tiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795774195179,
+      "tag": "0005_api_tokens",
+      "breakpoints": true
     }
   ]
 }

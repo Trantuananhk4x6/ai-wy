@@ -1,0 +1,1 @@
+ALTER TABLE `organizations` ADD `seat_product_id` text REFERENCES products(id);
