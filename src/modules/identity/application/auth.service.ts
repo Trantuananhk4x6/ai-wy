@@ -1,15 +1,31 @@
 import { DomainError } from '@/shared/lib/errors';
 import { CONSENT_VERSION, RegisterInput, isValidPassword, normalizeEmail, sessionsToEvict, type CurrentUser } from '../domain/user';
-import type { PasswordHasher, RateLimiter, SessionRepository, SessionTransport, TokenSigner, UserRepository } from './ports';
+import type { PasswordHasher, RateLimiter, ReferralRecorder, SessionRepository, SessionTransport, TokenSigner, UserRepository } from './ports';
 
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 ngày
 
 type Deps = {
   users: UserRepository; sessions: SessionRepository; hasher: PasswordHasher; tokens: TokenSigner;
   transport: SessionTransport; limiter: RateLimiter; maxDevices: () => number;
+  referrals?: ReferralRecorder; log?: (message: string, meta?: Record<string, unknown>) => void;
 };
 
 export function makeAuthService(d: Deps) {
+  /**
+   * Ghi nhận người giới thiệu sau khi tài khoản đã tạo xong (FR-GRW-01).
+   * Mã sai, tự giới thiệu hay đã được ghi nhận trước đó CHỈ ghi log:
+   * đăng ký đã thành công rồi, không được hỏng vì chuyện giới thiệu.
+   */
+  async function recordReferral(userId: string, rawCode: unknown) {
+    const code = typeof rawCode === 'string' ? rawCode.trim() : '';
+    if (!code || !d.referrals) return;
+    try {
+      await d.referrals.recordSignup(userId, code);
+    } catch (e) {
+      d.log?.('referral.recordSignup thất bại', { code, error: String(e) });
+    }
+  }
+
   async function startSession(userId: string) {
     for (const old of sessionsToEvict(await d.sessions.listActive(userId), d.maxDevices())) await d.sessions.delete(old.id);
     const info = await d.transport.clientInfo();
@@ -49,7 +65,7 @@ export function makeAuthService(d: Deps) {
       return user;
     },
 
-    async register(raw: { name: unknown; email: unknown; password: unknown; agreed: boolean; locale: string }) {
+    async register(raw: { name: unknown; email: unknown; password: unknown; agreed: boolean; locale: string; referralCode?: unknown }) {
       if (!raw.agreed) throw new DomainError('mustAgree');
       const parsed = RegisterInput.safeParse(raw);
       if (!parsed.success) throw new DomainError(parsed.error.issues.some((i) => i.path[0] === 'password') ? 'weak' : 'invalid');
@@ -58,6 +74,7 @@ export function makeAuthService(d: Deps) {
       // Bằng chứng đồng ý điều khoản (Luật BVDLCN 91/2025/QH15)
       await d.users.recordConsents(user.id, ['TERMS', 'PRIVACY'], CONSENT_VERSION);
       await startSession(user.id);
+      await recordReferral(user.id, raw.referralCode);
       return user;
     },
 

@@ -27,3 +27,12 @@ export interface SessionTransport {
   clientInfo(): Promise<{ userAgent: string | null; ip: string | null }>;
 }
 export interface RateLimiter { isBlocked(key: string): boolean; hit(key: string): void; reset(key: string): void }
+
+/**
+ * Ghi nhận lượt giới thiệu khi người mới đăng ký bằng mã `?ref=…` (FR-GRW-01).
+ * `identity` không biết module `growth`: composition root (`identity/index.ts`) nối port này
+ * vào `referralService.recordSignup`, nên tầng application vẫn thuần.
+ */
+export interface ReferralRecorder {
+  recordSignup(invitedUserId: string, code: string): Promise<unknown>;
+}

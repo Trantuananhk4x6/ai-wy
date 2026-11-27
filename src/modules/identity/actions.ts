@@ -28,7 +28,12 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {
   const locale = (await getLocale()) as Locale;
   try {
-    await authService.register({ name: form.get('name'), email: String(form.get('email') || ''), password: form.get('password'), agreed: form.get('agree') === 'on', locale });
+    // `ref` là mã giới thiệu đến từ link mời `/register?ref=MA` (FR-GRW-01).
+    // Use case tự bỏ qua mã sai/trùng nên đăng ký không bao giờ hỏng vì chuyện giới thiệu.
+    await authService.register({
+      name: form.get('name'), email: String(form.get('email') || ''), password: form.get('password'),
+      agreed: form.get('agree') === 'on', locale, referralCode: form.get('ref'),
+    });
   } catch (e) {
     if (isDomainError(e)) return { error: e.code };
     throw e;

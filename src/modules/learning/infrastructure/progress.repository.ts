@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as S from '@/shared/db/schema';
 import type { DbProvider } from '@/shared/db/client';
 import type { CourseProgressRow, ProgressRepository } from '../application/ports';
@@ -19,6 +19,18 @@ export function makeProgressRepository(db: DbProvider): ProgressRepository {
       const [r] = await (await db()).select({ courseId: S.lessons.courseId, isFreePreview: S.lessons.isFreePreview, isProLibrary: S.courses.isProLibrary })
         .from(S.lessons).innerJoin(S.courses, eq(S.courses.id, S.lessons.courseId)).where(eq(S.lessons.id, lessonId)).limit(1);
       return r ?? null;
+    },
+    async courseCompletion(userId, courseId) {
+      // Một truy vấn duy nhất: mỗi lượt gọi Turso là một lượt gọi mạng.
+      const [r] = await (await db())
+        .select({
+          total: sql<number>`count(*)`,
+          done: sql<number>`coalesce(sum(case when ${S.lessonProgress.completedAt} is not null then 1 else 0 end), 0)`,
+        })
+        .from(S.lessons)
+        .leftJoin(S.lessonProgress, and(eq(S.lessonProgress.lessonId, S.lessons.id), eq(S.lessonProgress.userId, userId)))
+        .where(eq(S.lessons.courseId, courseId));
+      return { total: Number(r?.total ?? 0), done: Number(r?.done ?? 0) };
     },
     async courseProgressForUser(userId, courseIds, locale) {
       if (!courseIds.length) return [];

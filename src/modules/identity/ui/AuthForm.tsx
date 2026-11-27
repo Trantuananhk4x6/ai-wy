@@ -11,6 +11,7 @@ export function AuthForm({
   locale = 'vi',
   oauthError,
   oauthProvider,
+  referralCode,
 }: {
   mode: 'login' | 'register';
   t: Dict;
@@ -18,6 +19,8 @@ export function AuthForm({
   locale?: string;
   oauthError?: string;
   oauthProvider?: string;
+  /** Mã giới thiệu đã chuẩn hóa từ link mời `?ref=MA` (FR-GRW-01) */
+  referralCode?: string;
 }) {
   const [state, action, pending] = useActionState(mode === 'login' ? loginAction : registerAction, undefined);
   const oauthHref = (provider: 'google' | 'facebook' | 'github') => {
@@ -74,6 +77,7 @@ export function AuthForm({
 
       <form action={action} className="space-y-4">
         {next && <input type="hidden" name="next" value={next} />}
+        {mode === 'register' && referralCode && <input type="hidden" name="ref" value={referralCode} />}
         {mode === 'register' && (
           <label className="block text-sm">{t.name}<input name="name" required minLength={2} className="input mt-1" autoComplete="name" /></label>
         )}
