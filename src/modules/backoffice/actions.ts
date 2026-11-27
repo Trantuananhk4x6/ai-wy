@@ -5,7 +5,10 @@ import { redirect } from 'next/navigation';
 import { requireRole } from '@/modules/identity';
 import type { Role } from '@/modules/identity/domain/user';
 import { isDomainError } from '@/shared/lib/errors';
-import { backofficeService, contentAdmin } from './index';
+import { refundService } from '@/modules/commerce';
+import type { BundleRule } from '@/modules/catalog/domain/bundle-rule';
+import type { PricingRule } from '@/modules/catalog/domain/pricing-rule';
+import { apiTokenService, backofficeService, bundleAdmin, contentAdmin } from './index';
 import type { CouponInput, CourseInput, CourseTextInput, GrantEntitlementInput, LessonInput, PostInput, PostTextInput, ProductInput, ResourceInput, ResourceTextInput, SkillInput, SkillTextInput } from './application/ports';
 
 export async function confirmOrderAction(form: FormData) {
@@ -22,6 +25,244 @@ export async function retryOrderDriveAction(form: FormData) {
   if (!orderId) return;
   await backofficeService.retryOrderDrive(actor, orderId);
   revalidatePath('/admin/orders');
+}
+
+// ---------- Token cho máy gọi vào API ----------
+
+/**
+ * Tạo token. Token thô đi về trang qua tham số URL MỘT LẦN rồi thôi — khác với số
+ * tài khoản hoàn tiền (lịch sử trình duyệt giữ lại), ở đây chấp nhận được vì token
+ * này vốn sẽ được người dùng copy đi dán chỗ khác ngay, và họ thu hồi được một nút.
+ */
+export async function issueApiTokenAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  try {
+    const t = await apiTokenService.issue(actor, {
+      name: str(form, 'name'),
+      scopes: form.getAll('scopes').map(String),
+      days: str(form, 'days'),
+    });
+    revalidatePath('/admin/api-tokens');
+    redirect(`/admin/api-tokens?token=${encodeURIComponent(t.token)}&name=${encodeURIComponent(t.name)}`);
+  } catch (e) {
+    if (isDomainError(e)) redirect(`/admin/api-tokens?error=${e.code}`);
+    throw e;
+  }
+}
+
+export async function revokeApiTokenAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'id');
+  if (!id) return;
+  try {
+    await apiTokenService.revoke(actor, id, str(form, 'reason'));
+  } catch (e) {
+    if (isDomainError(e)) redirect(`/admin/api-tokens?error=${e.code}`);
+    throw e;
+  }
+  revalidatePath('/admin/api-tokens');
+  redirect('/admin/api-tokens?revoked=1');
+}
+
+// ---------- Đóng gói combo bằng luật + bậc giá ----------
+
+const list = (f: FormData, k: string) => f.getAll(k).map((v) => String(v).trim()).filter(Boolean);
+const vnd = (f: FormData, k: string) => { const v = str(f, k).replace(/[^\d-]/g, ''); return v ? Number(v) : null; };
+const vndOr = (f: FormData, k: string, fallback: number) => { const v = vnd(f, k); return v == null ? fallback : v; };
+
+function readRule(f: FormData): BundleRule {
+  return {
+    mode: (str(f, 'mode') || 'MANUAL') as BundleRule['mode'],
+    categoryKeys: list(f, 'categoryKeys'),
+    professions: list(f, 'professions'),
+    goals: list(f, 'goals'),
+    levels: list(f, 'levels') as BundleRule['levels'],
+    itemTypes: list(f, 'itemTypes') as BundleRule['itemTypes'],
+    includeFree: f.get('includeFree') === 'on',
+    // Ô nhập một dòng, phân cách bằng dấu phẩy hoặc khoảng trắng
+    excludeProductIds: str(f, 'excludeProductIds').split(/[\s,]+/).filter(Boolean),
+    maxItems: vnd(f, 'maxItems'),
+    sortBy: (str(f, 'sortBy') || 'PRICE_DESC') as BundleRule['sortBy'],
+  };
+}
+
+function readPricing(f: FormData): PricingRule {
+  return {
+    strategy: (str(f, 'strategy') || 'MANUAL') as PricingRule['strategy'],
+    discountPercent: vndOr(f, 'discountPercent', 40),
+    perItemVnd: vndOr(f, 'perItemVnd', 0),
+    roundToVnd: vndOr(f, 'roundToVnd', 10_000),
+    floorVnd: vnd(f, 'floorVnd'),
+    capVnd: vnd(f, 'capVnd'),
+  };
+}
+
+const bundleBack = (id: string, q?: Record<string, string>) =>
+  `/admin/bundles/${id}${q ? `?${new URLSearchParams(q)}` : ''}`;
+
+export async function saveBundleConfigAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'productId');
+  if (!id) return;
+  try {
+    await bundleAdmin.saveConfig(actor, id, readRule(form), readPricing(form));
+  } catch (e) {
+    if (isDomainError(e)) redirect(bundleBack(id, { error: e.code }));
+    throw e;
+  }
+  revalidatePath('/admin/bundles');
+  revalidatePath(`/admin/bundles/${id}`);
+  redirect(bundleBack(id, { saved: '1' }));
+}
+
+/** Kết tinh luật xuống package_items – đây là chỗ duy nhất quyền người đã mua thay đổi */
+export async function syncBundleAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'productId');
+  if (!id) return;
+  try {
+    const r = await bundleAdmin.sync(actor, id, { applyPrice: form.get('applyPrice') === 'on' });
+    revalidatePath('/admin/bundles');
+    revalidatePath(`/admin/bundles/${id}`);
+    redirect(bundleBack(id, {
+      synced: String(r.count),
+      added: String(r.diff.added.length),
+      removed: String(r.diff.removed.length),
+      ...(r.appliedPriceVnd ? { price: String(r.appliedPriceVnd) } : {}),
+    }));
+  } catch (e) {
+    if (isDomainError(e)) redirect(bundleBack(id, { error: e.code }));
+    throw e;
+  }
+}
+
+/** Đồng bộ mọi combo đang bật luật – dùng sau khi đổi % giảm chung hoặc thêm skill mới */
+export async function syncAllBundlesAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const res = await bundleAdmin.syncAll(actor, { applyPrice: form.get('applyPrice') === 'on' });
+  revalidatePath('/admin/bundles');
+  const failed = res.filter((r) => r.error).length;
+  redirect(`/admin/bundles?syncedAll=${res.length}&failed=${failed}`);
+}
+
+export async function savePriceTierAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  try {
+    await bundleAdmin.savePriceTier(actor, {
+      id: str(form, 'id') || undefined,
+      key: str(form, 'key'),
+      minVnd: vndOr(form, 'minVnd', 0),
+      maxVnd: vnd(form, 'maxVnd'),
+      sortOrder: vndOr(form, 'sortOrder', 0),
+      isActive: form.get('isActive') === 'on',
+      texts: {
+        vi: { name: str(form, 'nameVi'), audience: str(form, 'audienceVi') },
+        en: { name: str(form, 'nameEn'), audience: str(form, 'audienceEn') },
+      },
+    });
+  } catch (e) {
+    if (isDomainError(e)) redirect(`/admin/price-tiers?error=${e.code}`);
+    throw e;
+  }
+  revalidatePath('/admin/price-tiers');
+  redirect('/admin/price-tiers?saved=1');
+}
+
+export async function deletePriceTierAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'id');
+  if (!id) return;
+  try {
+    await bundleAdmin.deletePriceTier(actor, id);
+  } catch (e) {
+    if (isDomainError(e)) redirect(`/admin/price-tiers?error=${e.code}`);
+    throw e;
+  }
+  revalidatePath('/admin/price-tiers');
+  redirect('/admin/price-tiers?saved=1');
+}
+
+export async function setProductTierAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const productId = str(form, 'productId');
+  if (!productId) return;
+  await bundleAdmin.setProductTier(actor, productId, str(form, 'tierId') || null);
+  revalidatePath(`/admin/bundles/${productId}`);
+  redirect(bundleBack(productId, { saved: '1' }));
+}
+
+// ---------- Hoàn tiền (UC-16): CSKH tiếp nhận → Admin duyệt/từ chối → kế toán nhập mã giao dịch ----------
+// `refundService` tự kiểm `can(role, permission)` và tự ghi audit, nên ở đây chỉ
+// cần chặn vai trò và dịch mã lỗi nghiệp vụ ra tham số URL cho trang hiển thị.
+
+const refundBack = (id: string, q?: Record<string, string>) =>
+  `/admin/refunds/${id}${q ? `?${new URLSearchParams(q)}` : ''}`;
+
+async function runRefundStep(id: string, step: () => Promise<unknown>) {
+  try {
+    await step();
+  } catch (e) {
+    if (isDomainError(e)) redirect(refundBack(id, { error: e.code }));
+    throw e;
+  }
+  revalidatePath('/admin/refunds');
+  revalidatePath(`/admin/refunds/${id}`);
+  redirect(refundBack(id, { ok: '1' }));
+}
+
+export async function startRefundReviewAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'SUPPORT');
+  const id = str(form, 'id');
+  if (!id) return;
+  await runRefundStep(id, () => refundService.startReview(actor, id, str(form, 'note')));
+}
+
+export async function approveRefundAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'id');
+  if (!id) return;
+  // Bỏ trống "số tiền hoàn" = hoàn đủ; có nhập = hoàn một phần (combo đã dùng dở)
+  const raw = str(form, 'approvedVnd');
+  const approvedVnd = raw ? Number(raw.replace(/[^\d]/g, '')) : null;
+  await runRefundStep(id, () => refundService.approve(actor, id, { approvedVnd, note: str(form, 'note') }));
+}
+
+export async function rejectRefundAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'SUPPORT');
+  const id = str(form, 'id');
+  if (!id) return;
+  await runRefundStep(id, () => refundService.reject(actor, id, str(form, 'note')));
+}
+
+/** Kế toán đã chuyển trả ngoài hệ thống rồi nhập mã giao dịch vào đây */
+export async function markRefundedAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'id');
+  if (!id) return;
+  await runRefundStep(id, () => refundService.markRefunded(actor, id, str(form, 'txnRef')));
+}
+
+/**
+ * Lộ số tài khoản đầy đủ – hành động riêng, người có quyền phải chủ động bấm.
+ * Trang quản trị mặc định chỉ hiện 4 số cuối: số đầy đủ không bao giờ được
+ * render sẵn trong HTML. `payoutAccount` tự kiểm quyền và tự ghi audit.
+ *
+ * TRẢ VỀ giá trị cho component gọi, KHÔNG redirect kèm query string: số tài khoản
+ * đi qua URL sẽ nằm lại trong history trình duyệt và log máy chủ – đúng thứ mà
+ * việc mã hóa rồi xóa `bank_account_enc` đang cố tránh.
+ */
+export async function revealRefundAccountAction(id: string): Promise<
+  { ok: true; bankAccount: string; bankName: string | null } | { ok: false; error: string }
+> {
+  const actor = await requireRole('ADMIN');
+  if (!id.trim()) return { ok: false, error: 'NOT_FOUND' };
+  try {
+    const { bankAccount, bankName } = await refundService.payoutAccount(actor, id);
+    return { ok: true, bankAccount, bankName };
+  } catch (e) {
+    if (isDomainError(e)) return { ok: false, error: e.code };
+    throw e;
+  }
 }
 
 export async function assignPaymentAction(form: FormData) {

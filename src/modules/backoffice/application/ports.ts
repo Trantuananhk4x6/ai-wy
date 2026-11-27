@@ -1,5 +1,7 @@
 import type { Role } from '@/modules/identity/domain/user';
 import type { OrderStatus } from '@/modules/commerce/domain/order';
+import type { BundleCandidate, BundleItemType, BundleRule } from '@/modules/catalog/domain/bundle-rule';
+import type { PriceTier, PricingRule } from '@/modules/catalog/domain/pricing-rule';
 
 export interface Actor { id: string; email: string; role: Role }
 
@@ -92,6 +94,120 @@ export interface ProductInput {
 }
 export interface ProductAdminRow { id: string; type: string; nameVi: string | null; priceVnd: number; salePriceVnd: number | null; accessDays: number | null; isActive: boolean; items: number }
 export interface CatalogOption { type: 'COURSE' | 'SKILL' | 'RESOURCE'; id: string; title: string; priceVnd: number | null }
+
+// ---------- Đóng gói combo bằng luật + bậc giá ----------
+
+/** Một combo kèm cấu hình luật và quy tắc giá của nó */
+export interface BundleConfigRecord {
+  productId: string;
+  nameVi: string | null;
+  priceVnd: number;
+  rule: BundleRule;
+  pricing: PricingRule;
+  lastSyncedAt: Date | null;
+  lastSyncedCount: number;
+}
+
+/** Các giá trị có thể tích chọn trong luật – đọc từ dữ liệu thật, không gõ cứng */
+export interface BundleFacets {
+  categoryKeys: { key: string; name: string }[];
+  professions: string[];
+  goals: string[];
+}
+
+export interface PriceTierRecord {
+  id: string;
+  key: string;
+  minVnd: number;
+  maxVnd: number | null;
+  sortOrder: number;
+  isActive: boolean;
+  nameVi: string;
+  nameEn: string;
+  audienceVi: string;
+  audienceEn: string;
+  /** Số sản phẩm đang gán bậc này – để biết đổi khoảng giá ảnh hưởng tới đâu */
+  productCount: number;
+}
+
+export interface PriceTierInput {
+  id?: string;
+  key: string;
+  minVnd: number;
+  maxVnd: number | null;
+  sortOrder: number;
+  isActive: boolean;
+  texts: Partial<Record<'vi' | 'en', { name: string; audience: string }>>;
+}
+
+export interface BundleRepository {
+  /** Mọi món có thể vào combo, đã chuẩn hóa từ skill/khóa học/tài nguyên */
+  candidates(locale: string): Promise<BundleCandidate[]>;
+  /** Các giá trị tích chọn được, lấy từ dữ liệu đang có */
+  facets(locale: string): Promise<BundleFacets>;
+  bundles(locale: string): Promise<BundleConfigRecord[]>;
+  bundleConfig(productId: string, locale: string): Promise<BundleConfigRecord | null>;
+  saveBundleConfig(productId: string, rule: BundleRule, pricing: PricingRule): Promise<void>;
+  /** Thành viên đang lưu trong `package_items` */
+  currentMembers(productId: string): Promise<{ itemType: BundleItemType; itemId: string }[]>;
+  /**
+   * Ghi đè `package_items` của combo trong MỘT transaction và cập nhật dấu đồng bộ.
+   * Trả số dòng sau khi ghi.
+   */
+  replaceMembers(productId: string, members: { itemType: BundleItemType; itemId: string }[], at: Date): Promise<number>;
+  setProductPrice(productId: string, priceVnd: number): Promise<void>;
+
+  priceTiers(): Promise<PriceTierRecord[]>;
+  savePriceTier(input: PriceTierInput): Promise<string>;
+  deletePriceTier(id: string): Promise<void>;
+  /** Bậc đã gán cho sản phẩm (null = chưa gán) */
+  tierForProduct(productId: string): Promise<PriceTier | null>;
+  setProductTier(productId: string, tierId: string | null): Promise<void>;
+}
+
+// ---------- Token cho máy gọi vào API ----------
+
+/** Token như trang quản trị được thấy – KHÔNG BAO GIỜ chứa token thô hay băm của nó */
+export interface ApiTokenRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  createdByEmail: string | null;
+  lastUsedAt: Date | null;
+  lastUsedIp: string | null;
+  useCount: number;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  revokedReason: string | null;
+  createdAt: Date;
+}
+
+/** Trạng thái tối thiểu để xác thực – tách khỏi bản ghi hiển thị */
+export interface ApiTokenAuthState {
+  id: string;
+  scopes: string[];
+  expiresAt: Date;
+  revokedAt: Date | null;
+  /**
+   * Người đã tạo token. Token hành động THAY MẶT người này, nên nhật ký ghi tên
+   * họ chứ không phải một id máy vô danh – có chuyện còn biết hỏi ai.
+   */
+  owner: { id: string; email: string; role: Role } | null;
+}
+
+export interface ApiTokenRepository {
+  list(): Promise<ApiTokenRecord[]>;
+  create(input: {
+    name: string; tokenHash: string; prefix: string; scopes: string[];
+    createdBy: string; expiresAt: Date;
+  }): Promise<string>;
+  findByHash(tokenHash: string): Promise<ApiTokenAuthState | null>;
+  /** Cập nhật dấu vết sử dụng; `ok=false` là lượt gọi bị từ chối (vẫn ghi để dò lạm dụng) */
+  markUsed(id: string, at: Date, ip: string | null, ok: boolean): Promise<void>;
+  /** false = không tìm thấy hoặc đã thu hồi trước đó */
+  revoke(id: string, reason: string, at: Date): Promise<boolean>;
+}
 
 // ---------- Mã giảm giá ----------
 export interface CouponInput { code: string; percentOff: number | null; amountOff: number | null; minSubtotalVnd: number; maxUses: number | null; onePerUser: boolean; validFrom: Date | null; validTo: Date | null; note: string | null }

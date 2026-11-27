@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { requireRole } from '@/modules/identity';
-import { LayoutDashboard, Sparkles, Receipt, AlertTriangle, ExternalLink, GraduationCap, Package, TicketPercent, FolderGit2, Users, ScrollText, FileText } from 'lucide-react';
+import { LayoutDashboard, Sparkles, Receipt, AlertTriangle, ExternalLink, GraduationCap, Package, TicketPercent, FolderGit2, Users, ScrollText, FileText, Scale, Undo2, Boxes, Layers, KeyRound } from 'lucide-react';
 
 export const metadata: Metadata = { title: 'Quản trị · Wyskil', robots: { index: false, follow: false } };
 
@@ -15,10 +15,18 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: '/admin/resources', label: 'Tài nguyên', icon: FolderGit2, roles: ['ADMIN', 'EDITOR'] },
     { href: '/admin/posts', label: 'Bài viết', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
     { href: '/admin/products', label: 'Combo & gói Pro', icon: Package, roles: ['ADMIN'] },
+    { href: '/admin/bundles', label: 'Gói & combo', icon: Boxes, roles: ['ADMIN'] },
+    { href: '/admin/price-tiers', label: 'Bậc giá', icon: Layers, roles: ['ADMIN'] },
     { href: '/admin/coupons', label: 'Mã giảm giá', icon: TicketPercent, roles: ['ADMIN'] },
     { href: '/admin/orders', label: 'Đơn hàng', icon: Receipt, roles: ['ADMIN', 'SUPPORT'] },
     { href: '/admin/payments', label: 'Giao dịch chưa khớp', icon: AlertTriangle, roles: ['ADMIN', 'SUPPORT'] },
+    { href: '/admin/reconciliation', label: 'Đối soát SePay', icon: Scale, roles: ['ADMIN', 'SUPPORT'] },
+    { href: '/admin/refunds', label: 'Hoàn tiền', icon: Undo2, roles: ['ADMIN', 'SUPPORT'] },
+    // TODO(giai đoạn 3): mở lại khi có trang. Nghiệp vụ đã xong ở modules/teams.
+    // { href: '/admin/organizations', label: 'Doanh nghiệp', icon: Building2, roles: ['ADMIN'] },
+    // { href: '/admin/leads', label: 'Yêu cầu báo giá', icon: Handshake, roles: ['ADMIN', 'SUPPORT'] },
     { href: '/admin/users', label: 'Người dùng', icon: Users, roles: ['ADMIN'] },
+    { href: '/admin/api-tokens', label: 'Token cho AI', icon: KeyRound, roles: ['ADMIN'] },
     { href: '/admin/audit', label: 'Nhật ký', icon: ScrollText, roles: ['ADMIN'] },
   ].filter((n) => n.roles.includes(user.role));
   return (
