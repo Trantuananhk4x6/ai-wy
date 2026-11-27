@@ -1,13 +1,25 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Check, Copy, Lock } from 'lucide-react';
+import { Check, Copy, Download, Lock } from 'lucide-react';
 import { trackCopyAction } from '../actions';
 
-type Labels = { copy: string; copied: string; fillForm: string; locked: string; loginToCopy: string };
+type Labels = { copy: string; copied: string; fillForm: string; locked: string; loginToCopy: string; downloadMd?: string };
+
+function toSlug(title?: string) {
+  if (!title) return 'skill';
+  const s = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return s || 'skill';
+}
 
 /** Khối câu lệnh: tô màu biến {{...}}, form điền biến → câu lệnh hoàn chỉnh (FR-PLY-01), nút sao chép */
-export function PromptBlock({ skillId, body, mode, canCopy, labels, loginHref }: {
-  skillId: string; body: string; mode: 'full' | 'preview' | 'locked'; canCopy: boolean; labels: Labels; loginHref: string;
+export function PromptBlock({ skillId, body, mode, canCopy, labels, loginHref, downloadTitle }: {
+  skillId: string; body: string; mode: 'full' | 'preview' | 'locked'; canCopy: boolean; labels: Labels; loginHref: string; downloadTitle?: string;
 }) {
   const vars = useMemo(() => [...new Set([...body.matchAll(/\{\{\s*([\w]+)\s*\}\}/g)].map((m) => m[1]))], [body]);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -19,6 +31,19 @@ export function PromptBlock({ skillId, body, mode, canCopy, labels, loginHref }:
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
     trackCopyAction(skillId).catch(() => {});
+  }
+
+  function downloadMd() {
+    const content = downloadTitle ? `# ${downloadTitle}\n\n${rendered}` : rendered;
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${toSlug(downloadTitle)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   const parts = rendered.split(/(\{\{[\w]+\}\})/g);
@@ -48,10 +73,21 @@ export function PromptBlock({ skillId, body, mode, canCopy, labels, loginHref }:
         )}
       </div>
       {mode === 'full' && (
-        <div className="flex justify-end border-t border-white/10 p-3">
-          {canCopy
-            ? <button onClick={copy} className="btn btn-primary !min-h-9 text-sm">{copied ? <><Check size={14} />{labels.copied}</> : <><Copy size={14} />{labels.copy}</>}</button>
-            : <a href={loginHref} className="btn btn-ghost !min-h-9 text-sm">{labels.loginToCopy}</a>}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-white/10 p-3">
+          {canCopy ? (
+            <>
+              {labels.downloadMd && (
+                <button type="button" onClick={downloadMd} className="btn btn-ghost !min-h-9 text-sm">
+                  <Download size={14} />{labels.downloadMd}
+                </button>
+              )}
+              <button type="button" onClick={copy} className="btn btn-primary !min-h-9 text-sm">
+                {copied ? <><Check size={14} />{labels.copied}</> : <><Copy size={14} />{labels.copy}</>}
+              </button>
+            </>
+          ) : (
+            <a href={loginHref} className="btn btn-ghost !min-h-9 text-sm">{labels.loginToCopy}</a>
+          )}
         </div>
       )}
     </div>

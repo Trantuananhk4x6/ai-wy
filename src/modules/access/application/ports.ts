@@ -8,4 +8,8 @@ export interface EntitlementReader {
   packageItems(packageIds: string[]): Promise<PackageItemRef[]>;
   /** Khóa học (đã bật “bao gồm skill”) có chứa skill này */
   coursesContainingSkill(skillId: string): Promise<string[]>;
+  /** Toàn bộ skill thuộc danh sách khóa học (includeSkills=true) */
+  skillsInCourses(courseIds: string[]): Promise<string[]>;
+  /** Toàn bộ ID nội dung PUBLISHED thuộc thư viện Pro */
+  proLibraryIds(): Promise<{ courseIds: string[]; skillIds: string[]; resourceIds: string[] }>;
 }

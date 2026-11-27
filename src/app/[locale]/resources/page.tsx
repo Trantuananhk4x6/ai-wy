@@ -6,7 +6,7 @@ import { BuyBox } from '@/modules/commerce/ui/BuyBox';
 import { Section, Badge } from '@/shared/ui/primitives';
 import { alternates } from '@/shared/lib/seo';
 import type { Locale } from '@/shared/i18n/routing';
-import { GitBranch } from 'lucide-react';
+import { Download, GitBranch } from 'lucide-react';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -30,6 +30,14 @@ export default async function ResourcesPage({ params }: { params: Promise<{ loca
               <h2 className="mt-3 text-xl font-semibold">{r.title}</h2>
               <p className="mt-2 text-mute">{r.description}</p>
               {r.repoUrl && <a href={r.repoUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-cyan hover:underline"><GitBranch size={14} />{t('source')}</a>}
+              {r.owned && r.driveUrl && (
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <a href={r.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+                    <Download size={16} />{t('driveDownload')}
+                  </a>
+                  {r.driveFileName && <span className="text-xs text-mute">{r.driveFileName}</span>}
+                </div>
+              )}
               {r.setupGuide && (
                 <div className="mt-4 rounded-lg border border-ok/20 bg-ok/5 p-4">
                   <p className="text-sm font-semibold">{t('setup')}</p>

@@ -1,5 +1,6 @@
 // Mẫu email giao dịch thuần (vi/en). Không IO – dễ test, dễ đổi giao diện.
-export interface OrderMailData { code: string; name: string; locale: string; totalVnd: number; items: { name: string; price: number }[]; checkoutUrl: string; libraryUrl: string; expiresAt: Date }
+export interface OrderDriveLink { title: string; fileName: string | null; url: string; status: string }
+export interface OrderMailData { code: string; name: string; locale: string; totalVnd: number; items: { name: string; price: number }[]; checkoutUrl: string; libraryUrl: string; expiresAt: Date; driveLinks?: OrderDriveLink[] }
 
 const vnd = (n: number, l: string) => new Intl.NumberFormat(l === 'vi' ? 'vi-VN' : 'en-US', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(n);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -28,12 +29,37 @@ export function orderPlacedEmail(d: OrderMailData) {
     text: `${subject}\n${d.items.map((i) => `- ${i.name}: ${vnd(i.price, d.locale)}`).join('\n')}\n${vi ? 'Tổng' : 'Total'}: ${vnd(d.totalVnd, d.locale)}\n${d.checkoutUrl}` };
 }
 
+function driveLinksBlock(d: OrderMailData) {
+  if (!d.driveLinks?.length) return { html: '', text: '' };
+  const vi = d.locale === 'vi';
+  const heading = vi ? 'Tài liệu Google Drive của bạn' : 'Your Google Drive materials';
+  const note = vi
+    ? 'Email của bạn đã được tự động cấp quyền xem và tải xuống trên Google Drive.'
+    : 'Your email has been automatically granted Google Drive viewer and download access.';
+  const openLabel = vi ? 'Mở / Tải xuống →' : 'Open / Download →';
+  const rows = d.driveLinks.map((l) => {
+    const fileMeta = l.fileName ? `<div style="font-size:12px;color:#9aa6d1;margin-top:2px">${esc(l.fileName)}</div>` : '';
+    return `<li style="margin:0 0 10px;padding:10px 12px;background:#070b1f;border:1px solid #24306a;border-radius:10px;list-style:none">`
+      + `<div style="font-size:14px;font-weight:700;color:#e8ecff">${esc(l.title)}</div>${fileMeta}`
+      + `<a href="${esc(l.url)}" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:#5ee7ff;text-decoration:none">${openLabel}</a>`
+      + `</li>`;
+  }).join('');
+  const html = `<div style="margin-top:18px;padding-top:16px;border-top:1px solid #24306a">`
+    + `<div style="font-size:15px;font-weight:700;color:#e8ecff;margin-bottom:6px">${heading}</div>`
+    + `<p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#9aa6d1">${note}</p>`
+    + `<ul style="margin:0;padding:0">${rows}</ul>`
+    + `</div>`;
+  const text = `\n\n${heading}\n${note}\n${d.driveLinks.map((l) => `- ${l.title}${l.fileName ? ` (${l.fileName})` : ''}: ${l.url}`).join('\n')}`;
+  return { html, text };
+}
+
 export function orderPaidEmail(d: OrderMailData) {
   const vi = d.locale === 'vi';
   const subject = vi ? `Thanh toán thành công – đơn ${d.code}` : `Payment received – order ${d.code}`;
   const intro = vi ? `Cảm ơn ${esc(d.name)}! Quyền truy cập đã được mở. Chúc bạn học vui và dùng AI đúng việc.` : `Thanks ${esc(d.name)}! Your access is unlocked. Enjoy learning and use AI wisely.`;
-  return { subject, html: layout(subject, `<p style="font-size:14px;line-height:1.6;color:#cfd6f6">${intro}</p>${itemsTable(d)}`, { label: vi ? 'Vào thư viện của tôi' : 'Go to my library', url: d.libraryUrl }),
-    text: `${subject}\n${d.libraryUrl}` };
+  const drive = driveLinksBlock(d);
+  return { subject, html: layout(subject, `<p style="font-size:14px;line-height:1.6;color:#cfd6f6">${intro}</p>${itemsTable(d)}${drive.html}`, { label: vi ? 'Vào thư viện của tôi' : 'Go to my library', url: d.libraryUrl }),
+    text: `${subject}\n${d.libraryUrl}${drive.text}` };
 }
 
 export function membershipReminderEmail(d: { name: string; locale: string; expiresAt: Date; daysLeft: number; pricingUrl: string }) {

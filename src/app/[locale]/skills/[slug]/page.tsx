@@ -10,7 +10,7 @@ import { SetAlternates } from '@/shared/ui/Alternates';
 import { Badge } from '@/shared/ui/primitives';
 import { Link } from '@/shared/i18n/navigation';
 import type { Locale } from '@/shared/i18n/routing';
-import { AlertTriangle, Clock } from 'lucide-react';
+import { AlertTriangle, Clock, Download } from 'lucide-react';
 
 type P = { params: Promise<{ locale: Locale; slug: string }> };
 
@@ -82,8 +82,24 @@ export default async function SkillPage({ params }: P) {
           <section>
             <h2 className="mb-3 text-xl font-bold">{t('prompt')}</h2>
             <PromptBlock skillId={skill.id} body={d.prompt.body} mode={d.prompt.mode} canCopy={!!user} loginHref={localizedPath(locale, '/login')}
-              labels={{ copy: t('copy'), copied: t('copied'), fillForm: t('fillForm'), locked: t('locked'), loginToCopy: t('loginToCopy') }} />
+              downloadTitle={tr.title}
+              labels={{ copy: t('copy'), copied: t('copied'), fillForm: t('fillForm'), locked: t('locked'), loginToCopy: t('loginToCopy'), downloadMd: t('downloadMd') }} />
           </section>
+
+          {d.hasAccess && d.driveUrl && (
+            <section className="glass border-ok/30 bg-ok/5 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-wider text-ok">{t('driveTitle')}</p>
+                  <p className="mt-1 truncate font-semibold">{d.driveFileName || tr.title}</p>
+                  <p className="mt-1 text-xs text-mute">{t('driveNote')}</p>
+                </div>
+                <a href={d.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary shrink-0">
+                  <Download size={16} />{t('driveDownload')}
+                </a>
+              </div>
+            </section>
+          )}
 
           {d.videoId && (
             <div className="glass overflow-hidden">

@@ -33,3 +33,12 @@ export async function requireRole(...roles: Role[]): Promise<CurrentUser> {
 
 export { isStaff } from './domain/user';
 export type { CurrentUser, Role } from './domain/user';
+export {
+  configuredOAuthProviders,
+  createOAuthAuthorizeUrl,
+  exchangeOAuthCallback,
+  isOAuthProvider,
+  isOAuthProviderConfigured,
+  verifyOAuthState,
+  type OAuthProvider,
+} from './infrastructure/oauth';

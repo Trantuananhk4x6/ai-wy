@@ -1,15 +1,18 @@
 import { membershipReminderEmail, orderPaidEmail, orderPlacedEmail } from '../domain/emails';
-import type { MailSender, MembershipReader, NotificationLog, OrderEvents, OrderMailReader, OrderRepository } from './ports';
+import type { DriveDeliverer, MailSender, MembershipReader, NotificationLog, OrderEvents, OrderMailReader, OrderRepository } from './ports';
 
 type Urls = { checkout: (locale: string, code: string) => string; library: (locale: string) => string; pricing: (locale: string) => string };
 
-/** Sự kiện đơn hàng → email. Idempotent theo khóa "order-paid:<id>" để không gửi trùng khi webhook gửi lại */
-export function makeOrderEvents(d: { reader: OrderMailReader; mailer: MailSender; log: NotificationLog; urls: Urls }): OrderEvents {
+/** Sự kiện đơn hàng → cấp quyền Google Drive + gửi email. Idempotent để không gửi trùng khi webhook gửi lại */
+export function makeOrderEvents(d: { reader: OrderMailReader; mailer: MailSender; log: NotificationLog; urls: Urls; drive?: DriveDeliverer }): OrderEvents {
   async function send(kind: 'placed' | 'paid', orderId: string) {
+    const driveLinks = kind === 'paid' && d.drive
+      ? await d.drive.deliverForOrder(orderId).catch(() => [])
+      : [];
     if (!(await d.log.tryMark(`order-${kind}:${orderId}`))) return;
     const o = await d.reader.orderForMail(orderId);
     if (!o) return;
-    const data = { ...o, checkoutUrl: d.urls.checkout(o.locale, o.code), libraryUrl: d.urls.library(o.locale) };
+    const data = { ...o, checkoutUrl: d.urls.checkout(o.locale, o.code), libraryUrl: d.urls.library(o.locale), driveLinks };
     await d.mailer.send({ to: o.email, ...(kind === 'placed' ? orderPlacedEmail(data) : orderPaidEmail(data)) });
   }
   return {
@@ -19,7 +22,7 @@ export function makeOrderEvents(d: { reader: OrderMailReader; mailer: MailSender
 }
 
 /** Tác vụ định kỳ của commerce (gọi từ /api/cron) */
-export function makeCommerceJobs(d: { orders: Pick<OrderRepository, 'expireStale'>; memberships: MembershipReader; mailer: MailSender; log: NotificationLog; urls: Urls }) {
+export function makeCommerceJobs(d: { orders: Pick<OrderRepository, 'expireStale'>; memberships: MembershipReader; mailer: MailSender; log: NotificationLog; urls: Urls; drive?: DriveDeliverer }) {
   return {
     /** Đơn PENDING quá hạn → EXPIRED */
     async expireOrders(now = new Date()) { return { expired: await d.orders.expireStale(now) }; },
@@ -37,6 +40,12 @@ export function makeCommerceJobs(d: { orders: Pick<OrderRepository, 'expireStale
         }
       }
       return { reminded: sent };
+    },
+
+    /** Thử cấp lại các quyền Google Drive bị lỗi */
+    async retryDriveGrants() {
+      if (!d.drive?.retryFailed) return { retried: 0, granted: 0, failed: 0 };
+      return d.drive.retryFailed(50);
     },
   };
 }

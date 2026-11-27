@@ -19,5 +19,25 @@ export function makeEntitlementRepository(db: DbProvider): EntitlementReader {
         .where(and(eq(S.courseSkills.skillId, skillId), eq(S.courses.includeSkills, true)));
       return rows.map((r) => r.courseId);
     },
+    async skillsInCourses(courseIds) {
+      if (!courseIds.length) return [];
+      const rows = await (await db()).select({ skillId: S.courseSkills.skillId }).from(S.courseSkills)
+        .innerJoin(S.courses, eq(S.courses.id, S.courseSkills.courseId))
+        .where(and(inArray(S.courseSkills.courseId, courseIds), eq(S.courses.includeSkills, true)));
+      return rows.map((r) => r.skillId);
+    },
+    async proLibraryIds() {
+      const d = await db();
+      const [courses, skills, resources] = await Promise.all([
+        d.select({ id: S.courses.id }).from(S.courses).where(and(eq(S.courses.status, 'PUBLISHED'), eq(S.courses.isProLibrary, true))),
+        d.select({ id: S.skills.id }).from(S.skills).where(and(eq(S.skills.status, 'PUBLISHED'), eq(S.skills.isProLibrary, true))),
+        d.select({ id: S.resources.id }).from(S.resources).where(and(eq(S.resources.status, 'PUBLISHED'), eq(S.resources.isProLibrary, true))),
+      ]);
+      return {
+        courseIds: courses.map((c) => c.id),
+        skillIds: skills.map((s) => s.id),
+        resourceIds: resources.map((r) => r.id),
+      };
+    },
   };
 }

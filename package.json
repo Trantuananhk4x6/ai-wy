@@ -4,8 +4,8 @@
   "private": true,
   "description": "Wyskil – Use AI wisely. Nền tảng bán khóa học, skill AI, combo và tài nguyên vibe coding.",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:up": "docker compose up -d db",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.0",
+    "@libsql/client": "^0.18.0",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",

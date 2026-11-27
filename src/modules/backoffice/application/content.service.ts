@@ -1,7 +1,8 @@
 import { DomainError } from '@/shared/lib/errors';
 import { normalizeCode, validateCouponInput } from '@/modules/commerce/domain/coupon';
+import { normalizeDriveAsset } from '@/modules/commerce/domain/drive';
 import { can, type Permission } from '../domain/permissions';
-import type { Actor, BackofficeRepository, ContentRepository, CouponInput, CourseInput, LessonInput, ProductInput } from './ports';
+import type { Actor, BackofficeRepository, ContentRepository, CouponInput, CourseInput, LessonInput, PostInput, ProductInput, ResourceInput } from './ports';
 
 /** Use case quản trị nội dung & bán hàng: khóa học, bài học, combo, gói Pro, mã giảm giá */
 export function makeContentAdminService(d: { content: ContentRepository; audit: BackofficeRepository['audit'] }) {
@@ -16,13 +17,34 @@ export function makeContentAdminService(d: { content: ContentRepository; audit: 
       assert(a, 'content.edit');
       if (!input.texts.vi?.title) throw new DomainError('VI_TITLE_REQUIRED');
       const current = input.id ? await d.content.courseForEdit(input.id) : null;
+      const drive = normalizeDriveAsset({ driveUrl: input.driveUrl, driveFileId: input.driveFileId, driveFileName: input.driveFileName });
       const safe = {
         ...input,
+        ...drive,
         status: can(a.role, 'content.publish') ? input.status : 'REVIEW' as const,
         priceVnd: can(a.role, 'pricing.edit') ? input.priceVnd : current?.priceVnd ?? 0,
       };
       const id = await d.content.saveCourse(safe);
       await d.audit(a.id, input.id ? 'COURSE_UPDATE' : 'COURSE_CREATE', 'course', id, { status: safe.status });
+      return id;
+    },
+
+    async resources(a: Actor) { assert(a, 'content.edit'); return d.content.resources(); },
+    async resourceForEdit(a: Actor, id: string) { assert(a, 'content.edit'); return id === 'new' ? null : d.content.resourceForEdit(id); },
+
+    async saveResource(a: Actor, input: ResourceInput) {
+      assert(a, 'content.edit');
+      if (!input.texts.vi?.title) throw new DomainError('VI_TITLE_REQUIRED');
+      const current = input.id ? await d.content.resourceForEdit(input.id) : null;
+      const drive = normalizeDriveAsset({ driveUrl: input.driveUrl, driveFileId: input.driveFileId, driveFileName: input.driveFileName });
+      const safe: ResourceInput = {
+        ...input,
+        ...drive,
+        status: can(a.role, 'content.publish') ? input.status : 'REVIEW',
+        priceVnd: can(a.role, 'pricing.edit') ? input.priceVnd : current?.priceVnd ?? 0,
+      };
+      const id = await d.content.saveResource(safe);
+      await d.audit(a.id, input.id ? 'RESOURCE_UPDATE' : 'RESOURCE_CREATE', 'resource', id, { status: safe.status });
       return id;
     },
 
@@ -39,6 +61,28 @@ export function makeContentAdminService(d: { content: ContentRepository; audit: 
       assert(a, 'content.publish');
       await d.content.deleteLesson(id);
       await d.audit(a.id, 'LESSON_DELETE', 'lesson', id);
+    },
+
+    async posts(a: Actor) { assert(a, 'content.edit'); return d.content.posts(); },
+    async postForEdit(a: Actor, id: string) { assert(a, 'content.edit'); return id === 'new' ? null : d.content.postForEdit(id); },
+
+    async savePost(a: Actor, input: PostInput) {
+      assert(a, 'content.edit');
+      if (!input.texts.vi?.title) throw new DomainError('VI_TITLE_REQUIRED');
+      const safe: PostInput = {
+        ...input,
+        authorId: input.id ? input.authorId : a.id,
+        status: can(a.role, 'content.publish') ? input.status : 'REVIEW',
+      };
+      const id = await d.content.savePost(safe);
+      await d.audit(a.id, input.id ? 'POST_UPDATE' : 'POST_CREATE', 'post', id, { status: safe.status });
+      return id;
+    },
+
+    async deletePost(a: Actor, id: string) {
+      assert(a, 'content.publish');
+      await d.content.deletePost(id);
+      await d.audit(a.id, 'POST_DELETE', 'post', id);
     },
 
     async products(a: Actor) { assert(a, 'pricing.edit'); return d.content.products(); },

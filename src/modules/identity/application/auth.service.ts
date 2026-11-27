@@ -1,5 +1,5 @@
 import { DomainError } from '@/shared/lib/errors';
-import { CONSENT_VERSION, RegisterInput, normalizeEmail, sessionsToEvict, type CurrentUser } from '../domain/user';
+import { CONSENT_VERSION, RegisterInput, isValidPassword, normalizeEmail, sessionsToEvict, type CurrentUser } from '../domain/user';
 import type { PasswordHasher, RateLimiter, SessionRepository, SessionTransport, TokenSigner, UserRepository } from './ports';
 
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 ngày
@@ -31,6 +31,24 @@ export function makeAuthService(d: Deps) {
       return user;
     },
 
+    async oauthLogin(raw: { email: string; name?: string | null; locale?: string }) {
+      const email = normalizeEmail(raw.email);
+      if (!email || !email.includes('@')) throw new DomainError('invalid');
+      let user = await d.users.findByEmail(email);
+      if (!user) {
+        const fallbackName = raw.name?.trim() || email.split('@')[0] || 'Wyskil Member';
+        user = await d.users.create({
+          name: fallbackName.slice(0, 100),
+          email,
+          preferredLocale: raw.locale === 'en' ? 'en' : 'vi',
+          passwordHash: null,
+        });
+        await d.users.recordConsents(user.id, ['TERMS', 'PRIVACY'], CONSENT_VERSION);
+      }
+      await startSession(user.id);
+      return user;
+    },
+
     async register(raw: { name: unknown; email: unknown; password: unknown; agreed: boolean; locale: string }) {
       if (!raw.agreed) throw new DomainError('mustAgree');
       const parsed = RegisterInput.safeParse(raw);
@@ -55,7 +73,22 @@ export function makeAuthService(d: Deps) {
       const payload = token ? await d.tokens.verify(token) : null;
       if (!payload) return null;
       const u = await d.sessions.findUserBySession(payload.sessionId);
-      return u ? { id: u.id, email: u.email, name: u.name, role: u.role, sessionId: payload.sessionId } : null;
+      return u ? { id: u.id, email: u.email, name: u.name, role: u.role, profession: u.profession ?? null, sessionId: payload.sessionId } : null;
+    },
+
+    async updateProfile(userId: string, input: { name: string; profession?: string | null }) {
+      const name = input.name.trim();
+      if (!name || name.length > 100) throw new DomainError('INVALID_NAME');
+      const profession = input.profession?.trim() || null;
+      await d.users.updateProfile(userId, { name, profession });
+    },
+
+    async changePassword(userId: string, currentPassword: string, newPassword: string) {
+      const user = await d.users.findById(userId);
+      const ok = !!user?.passwordHash && (await d.hasher.verify(currentPassword, user.passwordHash));
+      if (!ok) throw new DomainError('WRONG_PASSWORD');
+      if (!isValidPassword(newPassword)) throw new DomainError('WEAK_PASSWORD');
+      await d.users.updatePassword(userId, await d.hasher.hash(newPassword));
     },
   };
 }

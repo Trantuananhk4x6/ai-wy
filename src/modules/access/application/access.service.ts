@@ -32,13 +32,21 @@ export function makeAccessService(repo: EntitlementReader) {
       const { entitlements, packageItems } = await context(userId);
       const active = entitlements.filter((e) => isActive(e));
       const owned = new Set(active.filter((e) => e.resourceType === 'PACKAGE').map((e) => e.resourceId));
-      const ids = (t: 'COURSE' | 'SKILL' | 'RESOURCE') => [...new Set([
-        ...active.filter((e) => e.resourceType === t).map((e) => e.resourceId),
-        ...packageItems.filter((p) => owned.has(p.productId) && p.itemType === t).map((p) => p.itemId),
-      ])];
       const membership = active.filter((e) => e.resourceType === 'MEMBERSHIP')
         .sort((a, b) => (b.expiresAt?.getTime() ?? Infinity) - (a.expiresAt?.getTime() ?? Infinity))[0] ?? null;
-      return { courseIds: ids('COURSE'), skillIds: ids('SKILL'), resourceIds: ids('RESOURCE'), membership };
+
+      const directIds = (t: 'COURSE' | 'SKILL' | 'RESOURCE') => [
+        ...active.filter((e) => e.resourceType === t).map((e) => e.resourceId),
+        ...packageItems.filter((p) => owned.has(p.productId) && p.itemType === t).map((p) => p.itemId),
+      ];
+
+      const pro = membership ? await repo.proLibraryIds() : { courseIds: [], skillIds: [], resourceIds: [] };
+      const courseIds = [...new Set([...directIds('COURSE'), ...pro.courseIds])];
+      const courseBundledSkills = await repo.skillsInCourses(courseIds);
+      const skillIds = [...new Set([...directIds('SKILL'), ...courseBundledSkills, ...pro.skillIds])];
+      const resourceIds = [...new Set([...directIds('RESOURCE'), ...pro.resourceIds])];
+
+      return { courseIds, skillIds, resourceIds, membership };
     },
   };
 }

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { requireRole } from '@/modules/identity';
 import { backofficeService, contentAdmin } from '@/modules/backoffice';
 import { deleteLessonAction, saveCourseAction, saveLessonAction } from '@/modules/backoffice/actions';
+import { DriveUploadField } from '@/modules/backoffice/ui/DriveUploadField';
 import { Notice } from '../../_ui/Notice';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,7 @@ export default async function EditCourse({ params, searchParams }: { params: Pro
             {skills.map((s) => <label key={s.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="skillIds" value={s.id} defaultChecked={course?.skillIds.includes(s.id)} className="h-4 w-4 accent-cyan" />{s.title}</label>)}
           </div>
         </fieldset>
+        <DriveUploadField defaultUrl={course?.driveUrl} defaultFileId={course?.driveFileId} defaultFileName={course?.driveFileName} />
         <div className="grid gap-6 lg:grid-cols-2">
           {L.map((l) => {
             const t = course?.texts[l];

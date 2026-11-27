@@ -1,6 +1,6 @@
 import type {
-  Alternate, BundleView, ComboRef, CourseRecord, CourseSummary, CourseText, LessonRow, MembershipPlan, PriceInfo,
-  ResourceRow, SkillRecord, SkillSummary, SkillText,
+  Alternate, BundleView, ComboRef, CourseRecord, CourseSummary, CourseText, LessonRow, MembershipPlan,
+  PostDetail, PostSummary, PriceInfo, ResourceRow, SkillRecord, SkillSummary, SkillText,
 } from '../domain/types';
 import type { Target, AccessReason } from '@/modules/access/domain/access-rules';
 
@@ -14,8 +14,10 @@ export interface CatalogRepository {
   bundles(locale: string): Promise<BundleView[]>;
   bundleBySlug(locale: string, slug: string): Promise<(BundleView & { alternates: Alternate[] }) | null>;
   memberships(locale: string): Promise<MembershipPlan[]>;
+  posts(locale: string): Promise<PostSummary[]>;
+  postBySlug(locale: string, slug: string): Promise<PostDetail | null>;
   incrementCopies(skillId: string): Promise<void>;
-  titlesByIds(locale: string, courseIds: string[], skillIds: string[]): Promise<{ courses: { id: string; title: string; slug: string }[]; skills: { id: string; title: string; slug: string }[] }>;
+  titlesByIds(locale: string, courseIds: string[], skillIds: string[], resourceIds?: string[]): Promise<{ courses: { id: string; title: string; slug: string }[]; skills: { id: string; title: string; slug: string }[]; resources: { id: string; title: string; slug: string }[] }>;
 }
 
 /** Cổng sang module access (chỉ phần catalog cần) */

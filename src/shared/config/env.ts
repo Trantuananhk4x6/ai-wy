@@ -6,7 +6,8 @@ import { z } from 'zod';
  */
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  DATABASE_URL: z.string().default('pglite:./.data/pglite'),
+  DATABASE_URL: z.string().default('file:./.data/wyskil.db'),
+  TURSO_AUTH_TOKEN: z.string().default(''),
   NEXT_PUBLIC_SITE_URL: z.string().url().default('http://localhost:3000'),
   AUTH_SECRET: z.string().default(''),
   MAX_DEVICES: z.coerce.number().int().min(1).max(20).default(3),
@@ -29,6 +30,22 @@ const EnvSchema = z.object({
 
   TELEGRAM_BOT_TOKEN: z.string().default(''),
   TELEGRAM_CHAT_ID: z.string().default(''),
+
+  GOOGLE_DRIVE_CLIENT_EMAIL: z.string().default(''),
+  GOOGLE_DRIVE_PRIVATE_KEY: z.string().default(''),
+  GOOGLE_DRIVE_FOLDER_ID: z.string().default(''),
+
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
+  FACEBOOK_CLIENT_ID: z.string().default(''),
+  FACEBOOK_CLIENT_SECRET: z.string().default(''),
+  GITHUB_CLIENT_ID: z.string().default(''),
+  GITHUB_CLIENT_SECRET: z.string().default(''),
+
+  GEMINI_API_KEY: z.string().default(''),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  OPENAI_API_KEY: z.string().default(''),
+  OPENAI_MODEL: z.string().default('gpt-4o-mini'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

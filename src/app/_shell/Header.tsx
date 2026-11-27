@@ -1,9 +1,10 @@
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/shared/i18n/navigation';
-import { getCurrentUser, isStaff } from '@/modules/identity';
+import { getCurrentUser } from '@/modules/identity';
 import { checkoutService } from '@/modules/commerce';
 import { LocaleSwitcher } from '@/shared/ui/LocaleSwitcher';
 import { SearchPalette } from '@/modules/catalog/ui/SearchPalette';
+import { OpenAssistantButton } from '@/shared/ui/Motion';
 import { MobileMenu } from './MobileMenu';
 import { ShoppingBag, UserRound } from 'lucide-react';
 
@@ -15,33 +16,50 @@ export async function Header() {
     { href: '/skills' as const, label: t('skills') },
     { href: '/courses' as const, label: t('courses') },
     { href: '/resources' as const, label: t('resources') },
+    { href: '/blog' as const, label: t('blog') },
     { href: '/pricing' as const, label: t('pricing') },
     { href: '/tools/need-ai' as const, label: t('tools') },
   ];
   return (
-    <header className="sticky top-0 z-40 border-b border-white/5 bg-base/70 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-base/75 backdrop-blur-xl supports-[backdrop-filter]:bg-base/65">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2 font-extrabold tracking-tight text-lg" aria-label="Wyskil">
-          <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden><path d="M12 20l9 26 11-20 11 20 9-26" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="32" cy="12" r="4.5" fill="#5ee7ff"/></svg>
-          wyskil
+        <Link href="/" className="flex items-center gap-2.5 font-display text-lg font-extrabold tracking-tight" aria-label="Wyskil">
+          <span className="grid h-8 w-8 place-items-center rounded-lg border border-white/15 bg-white/[0.04]">
+            <svg width="20" height="20" viewBox="0 0 64 64" aria-hidden>
+              <path d="M12 20l9 26 11-20 11 20 9-26" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="32" cy="12" r="4.5" fill="#5ee7ff" />
+            </svg>
+          </span>
+          <span>wyskil</span>
         </Link>
-        <nav className="ml-4 hidden lg:flex items-center gap-1 text-sm">
+        <nav className="ml-3 hidden lg:flex items-center gap-0.5 rounded-full border border-white/[0.08] bg-white/[0.025] p-1 text-[13.5px]">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className="rounded-md px-3 py-2 text-mute hover:text-ink hover:bg-white/5">{n.label}</Link>
+            <Link
+              key={n.href}
+              href={n.href}
+              className="rounded-full px-3 py-1.5 font-medium text-mute transition-colors hover:bg-white/[0.07] hover:text-ink"
+            >
+              {n.label}
+            </Link>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <SearchPalette placeholder={t('search')} />
+          <OpenAssistantButton label="AI" className="hidden sm:inline-flex !min-h-9 !px-2.5 text-xs" />
           <LocaleSwitcher />
           <Link href="/cart" className="relative btn btn-ghost !px-3 !min-h-9" aria-label={t('cart')}>
             <ShoppingBag size={16} />
-            {cartCount > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-cyan px-1 text-[10px] font-bold text-base">{cartCount}</span>}
+            {cartCount > 0 && (
+              <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-cyan px-1 text-[10px] font-bold text-base tabular-nums">
+                {cartCount}
+              </span>
+            )}
           </Link>
           {user ? (
-            <>
-              {isStaff(user) && <a href="/admin" className="hidden sm:inline-flex btn btn-ghost !min-h-9 text-xs">{t('admin')}</a>}
-              <Link href="/account" className="btn btn-ghost !px-3 !min-h-9" aria-label={t('account')}><UserRound size={16} /></Link>
-            </>
+            <Link href="/account" className="btn btn-ghost !px-3 !min-h-9 gap-2 text-xs font-semibold" aria-label={t('account')}>
+              <UserRound size={15} />
+              <span className="hidden sm:inline">{t('account')}</span>
+            </Link>
           ) : (
             <Link href="/login" className="hidden sm:inline-flex btn btn-primary !min-h-9 text-sm">{t('login')}</Link>
           )}

@@ -4,7 +4,7 @@ import * as S from '@/shared/db/schema';
 import type { DbProvider } from '@/shared/db/client';
 import { effectivePrice } from '@/modules/commerce/domain/pricing';
 import type { CatalogRepository } from '../application/ports';
-import type { BundlePart, PriceInfo } from '../domain/types';
+import type { BundlePart, PriceInfo, SkillSummary } from '../domain/types';
 
 type Owned = 'SKILL' | 'COURSE' | 'RESOURCE';
 
@@ -48,6 +48,23 @@ export function makeCatalogRepository(db: DbProvider): CatalogRepository {
     return { parts, sumPrice: parts.reduce((a, b) => a + b.price, 0) };
   }
 
+  async function publishedSkillSummaries(locale: string, skillId?: string) {
+    const d = await db();
+    const conds = [eq(S.skills.status, 'PUBLISHED')];
+    if (skillId) conds.push(eq(S.skills.id, skillId));
+    const rows = await d.select({
+      id: S.skills.id, level: S.skills.level, estMinutes: S.skills.estMinutes, accessMode: S.skills.accessMode, aiTools: S.skills.aiTools,
+      goals: S.skills.goals, isProLibrary: S.skills.isProLibrary, categoryKey: S.categories.key, categoryName: S.categoryTranslations.name,
+      title: S.skillTranslations.title, slug: S.skillTranslations.slug, summary: S.skillTranslations.summary,
+    }).from(S.skills)
+      .innerJoin(S.skillTranslations, and(eq(S.skillTranslations.skillId, S.skills.id), eq(S.skillTranslations.locale, locale)))
+      .leftJoin(S.categories, eq(S.categories.id, S.skills.categoryId))
+      .leftJoin(S.categoryTranslations, and(eq(S.categoryTranslations.categoryId, S.categories.id), eq(S.categoryTranslations.locale, locale)))
+      .where(and(...conds)).orderBy(desc(S.skills.createdAt));
+    const p = await prices('SKILL', rows.map((r) => r.id));
+    return rows.map((r) => ({ ...r, price: p.get(r.id) ?? null }));
+  }
+
   return {
     async categories(locale) {
       return (await db()).select({ id: S.categories.id, key: S.categories.key, name: S.categoryTranslations.name, slug: S.categoryTranslations.slug })
@@ -56,15 +73,7 @@ export function makeCatalogRepository(db: DbProvider): CatalogRepository {
     },
 
     async skills(locale) {
-      const rows = await (await db()).select({
-        id: S.skills.id, level: S.skills.level, estMinutes: S.skills.estMinutes, accessMode: S.skills.accessMode, aiTools: S.skills.aiTools,
-        isProLibrary: S.skills.isProLibrary, categoryKey: S.categories.key, title: S.skillTranslations.title, slug: S.skillTranslations.slug, summary: S.skillTranslations.summary,
-      }).from(S.skills)
-        .innerJoin(S.skillTranslations, and(eq(S.skillTranslations.skillId, S.skills.id), eq(S.skillTranslations.locale, locale)))
-        .leftJoin(S.categories, eq(S.categories.id, S.skills.categoryId))
-        .where(eq(S.skills.status, 'PUBLISHED')).orderBy(desc(S.skills.createdAt));
-      const p = await prices('SKILL', rows.map((r) => r.id));
-      return rows.map((r) => ({ ...r, price: p.get(r.id) ?? null }));
+      return publishedSkillSummaries(locale);
     },
 
     async skillBySlug(locale, slug) {
@@ -113,7 +122,7 @@ export function makeCatalogRepository(db: DbProvider): CatalogRepository {
     },
 
     async resources(locale) {
-      const rows = await (await db()).select({ id: S.resources.id, kind: S.resources.kind, repoUrl: S.resources.repoUrl, license: S.resources.license, isProLibrary: S.resources.isProLibrary, title: S.resourceTranslations.title, slug: S.resourceTranslations.slug, description: S.resourceTranslations.description, setupGuide: S.resourceTranslations.setupGuide })
+      const rows = await (await db()).select({ id: S.resources.id, kind: S.resources.kind, repoUrl: S.resources.repoUrl, license: S.resources.license, isProLibrary: S.resources.isProLibrary, driveUrl: S.resources.driveUrl, driveFileName: S.resources.driveFileName, title: S.resourceTranslations.title, slug: S.resourceTranslations.slug, description: S.resourceTranslations.description, setupGuide: S.resourceTranslations.setupGuide })
         .from(S.resources).innerJoin(S.resourceTranslations, and(eq(S.resourceTranslations.resourceId, S.resources.id), eq(S.resourceTranslations.locale, locale)))
         .where(eq(S.resources.status, 'PUBLISHED'));
       const p = await prices('RESOURCE', rows.map((r) => r.id));
@@ -148,15 +157,84 @@ export function makeCatalogRepository(db: DbProvider): CatalogRepository {
       return rows.map((r) => ({ id: r.p.id, name: r.t.name, description: r.t.description, price: effectivePrice(r.p), accessDays: r.p.accessDays, isFeatured: r.p.isFeatured }));
     },
 
+    async posts(locale) {
+      return (await db()).select({
+        id: S.posts.id,
+        slug: S.postTranslations.slug,
+        title: S.postTranslations.title,
+        excerpt: S.postTranslations.excerpt,
+        goal: S.posts.goal,
+        coverUrl: S.posts.coverUrl,
+        tags: S.posts.tags,
+        readingMin: S.posts.readingMin,
+        isFeatured: S.posts.isFeatured,
+        publishedAt: S.posts.publishedAt,
+        categoryName: S.categoryTranslations.name,
+      })
+        .from(S.posts)
+        .innerJoin(S.postTranslations, and(eq(S.postTranslations.postId, S.posts.id), eq(S.postTranslations.locale, locale)))
+        .leftJoin(S.categories, eq(S.categories.id, S.posts.categoryId))
+        .leftJoin(S.categoryTranslations, and(eq(S.categoryTranslations.categoryId, S.categories.id), eq(S.categoryTranslations.locale, locale)))
+        .where(eq(S.posts.status, 'PUBLISHED'))
+        .orderBy(desc(S.posts.isFeatured), desc(S.posts.publishedAt), desc(S.posts.createdAt));
+    },
+
+    async postBySlug(locale, slug) {
+      const d = await db();
+      const [row] = await d.select({
+        p: S.posts,
+        t: S.postTranslations,
+        categoryName: S.categoryTranslations.name,
+        authorName: S.users.name,
+      })
+        .from(S.postTranslations)
+        .innerJoin(S.posts, eq(S.posts.id, S.postTranslations.postId))
+        .leftJoin(S.categories, eq(S.categories.id, S.posts.categoryId))
+        .leftJoin(S.categoryTranslations, and(eq(S.categoryTranslations.categoryId, S.categories.id), eq(S.categoryTranslations.locale, locale)))
+        .leftJoin(S.users, eq(S.users.id, S.posts.authorId))
+        .where(and(eq(S.postTranslations.locale, locale), eq(S.postTranslations.slug, slug), eq(S.posts.status, 'PUBLISHED')))
+        .limit(1);
+      if (!row) return null;
+
+      const alternates = await d.select({ locale: S.postTranslations.locale, slug: S.postTranslations.slug })
+        .from(S.postTranslations)
+        .where(eq(S.postTranslations.postId, row.p.id));
+
+      const relatedSkill: SkillSummary | null = row.p.relatedSkillId
+        ? (await publishedSkillSummaries(locale, row.p.relatedSkillId))[0] ?? null
+        : null;
+
+      return {
+        id: row.p.id,
+        slug: row.t.slug,
+        title: row.t.title,
+        excerpt: row.t.excerpt,
+        goal: row.p.goal,
+        coverUrl: row.p.coverUrl,
+        tags: row.p.tags,
+        readingMin: row.p.readingMin,
+        isFeatured: row.p.isFeatured,
+        publishedAt: row.p.publishedAt,
+        categoryName: row.categoryName,
+        content: row.t.content,
+        metaTitle: row.t.metaTitle,
+        metaDesc: row.t.metaDesc,
+        authorName: row.authorName,
+        alternates,
+        relatedSkill,
+      };
+    },
+
     async incrementCopies(skillId) {
       await (await db()).update(S.skills).set({ copies: sql`${S.skills.copies} + 1` }).where(eq(S.skills.id, skillId));
     },
 
-    async titlesByIds(locale, courseIds, skillIds) {
+    async titlesByIds(locale, courseIds, skillIds, resourceIds = []) {
       const d = await db();
       const courses = courseIds.length ? await d.select({ id: S.courseTranslations.courseId, title: S.courseTranslations.title, slug: S.courseTranslations.slug }).from(S.courseTranslations).where(and(inArray(S.courseTranslations.courseId, courseIds), eq(S.courseTranslations.locale, locale))) : [];
       const skills = skillIds.length ? await d.select({ id: S.skillTranslations.skillId, title: S.skillTranslations.title, slug: S.skillTranslations.slug }).from(S.skillTranslations).where(and(inArray(S.skillTranslations.skillId, skillIds), eq(S.skillTranslations.locale, locale))) : [];
-      return { courses, skills };
+      const resources = resourceIds.length ? await d.select({ id: S.resourceTranslations.resourceId, title: S.resourceTranslations.title, slug: S.resourceTranslations.slug }).from(S.resourceTranslations).where(and(inArray(S.resourceTranslations.resourceId, resourceIds), eq(S.resourceTranslations.locale, locale))) : [];
+      return { courses, skills, resources };
     },
   };
 }

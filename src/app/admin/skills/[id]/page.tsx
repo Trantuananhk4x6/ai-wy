@@ -2,6 +2,9 @@ import { notFound } from 'next/navigation';
 import { requireRole } from '@/modules/identity';
 import { backofficeService } from '@/modules/backoffice';
 import { saveSkillAction } from '@/modules/backoffice/actions';
+import { DriveUploadField } from '@/modules/backoffice/ui/DriveUploadField';
+import { JOB_GOALS } from '@/modules/catalog/domain/goals';
+import { Notice } from '../../_ui/Notice';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +15,10 @@ const FIELDS: [string, string, 'input' | 'area'][] = [
   ['whenNotToUseAI', 'Khi nào KHÔNG nên dùng AI (bắt buộc)', 'area'], ['metaTitle', 'Meta title (≤ 60 ký tự)', 'input'], ['metaDesc', 'Meta description (≤ 160 ký tự)', 'area'],
 ];
 
-export default async function EditSkill({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditSkill({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
   const actor = await requireRole('ADMIN', 'EDITOR');
   const { id } = await params;
+  const sp = await searchParams;
   const isNew = id === 'new';
   const [skill, cats] = await Promise.all([backofficeService.skillForEdit(actor, id), backofficeService.categories(actor)]);
   if (!isNew && !skill) notFound();
@@ -29,6 +33,7 @@ export default async function EditSkill({ params }: { params: Promise<{ id: stri
         <h1 className="text-2xl font-bold">{isNew ? 'Tạo skill' : 'Sửa skill'}</h1>
         <button className="btn btn-primary">{canPublish ? 'Lưu' : 'Gửi duyệt'}</button>
       </div>
+      <Notice saved={sp.saved} error={sp.error} />
       <div className="glass grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm">Danh mục<select name="categoryId" defaultValue={skill?.categoryId ?? ''} className="input mt-1"><option value="">—</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="text-sm">Độ khó<select name="level" defaultValue={skill?.level ?? 'BEGINNER'} className="input mt-1"><option value="BEGINNER">Cơ bản</option><option value="INTERMEDIATE">Trung cấp</option><option value="ADVANCED">Nâng cao</option></select></label>
@@ -41,6 +46,27 @@ export default async function EditSkill({ params }: { params: Promise<{ id: stri
         <label className="text-sm">YouTube ID video giới thiệu<input name="teaserId" defaultValue={skill?.teaserId ?? ''} className="input mt-1 font-mono" /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isProLibrary" defaultChecked={skill?.isProLibrary ?? true} className="h-4 w-4 accent-cyan" />Thuộc thư viện Pro</label>
       </div>
+      <fieldset className="glass p-5">
+        <legend className="px-2 text-sm font-bold text-cyan">Mục tiêu công việc</legend>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {JOB_GOALS.map((g) => (
+            <label key={g.key} className="flex items-start gap-2.5 rounded-lg border border-white/5 bg-white/[0.02] p-3 text-sm hover:border-white/15">
+              <input
+                type="checkbox"
+                name="goals"
+                value={g.key}
+                defaultChecked={skill?.goals?.includes(g.key) ?? false}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-cyan"
+              />
+              <span>
+                <span className="block font-medium text-ink">{g.vi}</span>
+                <span className="mt-0.5 block text-xs text-mute">{g.descVi}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <DriveUploadField defaultUrl={skill?.driveUrl} defaultFileId={skill?.driveFileId} defaultFileName={skill?.driveFileName} />
       <div className="grid gap-6 lg:grid-cols-2">
         {(['vi', 'en'] as const).map((l) => (
           <fieldset key={l} className="glass space-y-3 p-5">

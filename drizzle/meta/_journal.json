@@ -1,19 +1,19 @@
 {
   "version": "7",
-  "dialect": "postgresql",
+  "dialect": "sqlite",
   "entries": [
     {
       "idx": 0,
-      "version": "7",
-      "when": 1795680627230,
-      "tag": "0000_init",
+      "version": "6",
+      "when": 1795712098521,
+      "tag": "0000_init_turso",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "7",
-      "when": 1795692370982,
-      "tag": "0001_coupons_notifications",
+      "version": "6",
+      "when": 1795745236960,
+      "tag": "0001_blog_and_goals",
       "breakpoints": true
     }
   ]

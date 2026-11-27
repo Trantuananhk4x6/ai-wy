@@ -6,17 +6,30 @@ import type { Locale } from '@/shared/i18n/routing';
 
 export const metadata: Metadata = { robots: { index: false } };
 
-export default async function RegisterPage({ params, searchParams }: { params: Promise<{ locale: Locale }>; searchParams: Promise<{ next?: string }> }) {
+export default async function RegisterPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: Locale }>;
+  searchParams: Promise<{ next?: string; oauth_error?: string; provider?: string }>;
+}) {
   const { locale } = await params;
-  const { next } = await searchParams;
+  const { next, oauth_error, provider } = await searchParams;
   setRequestLocale(locale);
   const m = (await getMessages()) as { auth: Record<string, string> };
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <div className="glass p-8">
         <h1 className="text-2xl font-extrabold">{m.auth.register}</h1>
-        <div className="mt-6"><AuthForm mode="register" t={m.auth} next={next} /></div>
-        <p className="mt-6 text-center text-sm text-mute">{m.auth.hasAccount} <Link href="/login" className="text-cyan hover:underline">{m.auth.login}</Link></p>
+        <div className="mt-6">
+          <AuthForm mode="register" t={m.auth} next={next} locale={locale} oauthError={oauth_error} oauthProvider={provider} />
+        </div>
+        <p className="mt-6 text-center text-sm text-mute">
+          {m.auth.hasAccount}{' '}
+          <Link href="/login" className="text-cyan hover:underline">
+            {m.auth.login}
+          </Link>
+        </p>
       </div>
     </div>
   );

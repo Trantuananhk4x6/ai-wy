@@ -3,15 +3,24 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireRole } from '@/modules/identity';
+import type { Role } from '@/modules/identity/domain/user';
 import { isDomainError } from '@/shared/lib/errors';
 import { backofficeService, contentAdmin } from './index';
-import type { CouponInput, CourseInput, CourseTextInput, LessonInput, ProductInput, SkillInput, SkillTextInput } from './application/ports';
+import type { CouponInput, CourseInput, CourseTextInput, GrantEntitlementInput, LessonInput, PostInput, PostTextInput, ProductInput, ResourceInput, ResourceTextInput, SkillInput, SkillTextInput } from './application/ports';
 
 export async function confirmOrderAction(form: FormData) {
   const actor = await requireRole('ADMIN', 'SUPPORT');
   const note = String(form.get('note') || '');
   if (note.trim().length < 3) return;
   await backofficeService.confirmOrder(actor, String(form.get('orderId')), note);
+  revalidatePath('/admin/orders');
+}
+
+export async function retryOrderDriveAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'SUPPORT');
+  const orderId = str(form, 'orderId');
+  if (!orderId) return;
+  await backofficeService.retryOrderDrive(actor, orderId);
   revalidatePath('/admin/orders');
 }
 
@@ -37,23 +46,26 @@ const text = (f: FormData, l: string): SkillTextInput => ({
 
 export async function saveSkillAction(form: FormData) {
   const actor = await requireRole('ADMIN', 'EDITOR');
+  const id = str(form, 'id') || undefined;
   const input: SkillInput = {
-    id: str(form, 'id') || undefined,
+    id,
     categoryId: str(form, 'categoryId') || null,
     level: (str(form, 'level') || 'BEGINNER') as SkillInput['level'],
     estMinutes: Number(str(form, 'estMinutes') || 10),
     accessMode: (str(form, 'accessMode') || 'PAID') as SkillInput['accessMode'],
     isProLibrary: form.get('isProLibrary') === 'on',
     aiTools: str(form, 'aiTools').split(',').map((x) => x.trim()).filter(Boolean),
+    goals: form.getAll('goals').map(String),
     status: (str(form, 'status') || 'DRAFT') as SkillInput['status'],
     videoId: str(form, 'videoId') || null,
     teaserId: str(form, 'teaserId') || null,
+    driveUrl: str(form, 'driveUrl') || null,
+    driveFileId: str(form, 'driveFileId') || null,
+    driveFileName: str(form, 'driveFileName') || null,
     priceVnd: Number(str(form, 'priceVnd') || 0),
     texts: { vi: text(form, 'vi'), en: text(form, 'en') },
   };
-  await backofficeService.saveSkill(actor, input);
-  revalidatePath('/', 'layout');
-  redirect('/admin/skills');
+  await guard(`/admin/skills/${id ?? 'new'}`, async () => `/admin/skills/${await backofficeService.saveSkill(actor, input)}?saved=1`);
 }
 
 // ================= Khóa học, bài học, combo/Pro, mã giảm giá =================
@@ -83,10 +95,37 @@ export async function saveCourseAction(form: FormData) {
   const input: CourseInput = {
     id, categoryId: str(form, 'categoryId') || null, level: (str(form, 'level') || 'BEGINNER') as CourseInput['level'],
     durationMin: Number(str(form, 'durationMin') || 60), isProLibrary: form.get('isProLibrary') === 'on', includeSkills: form.get('includeSkills') === 'on',
-    teaserId: str(form, 'teaserId') || null, status: (str(form, 'status') || 'DRAFT') as CourseInput['status'], priceVnd: Number(str(form, 'priceVnd') || 0),
+    teaserId: str(form, 'teaserId') || null,
+    driveUrl: str(form, 'driveUrl') || null,
+    driveFileId: str(form, 'driveFileId') || null,
+    driveFileName: str(form, 'driveFileName') || null,
+    status: (str(form, 'status') || 'DRAFT') as CourseInput['status'], priceVnd: Number(str(form, 'priceVnd') || 0),
     skillIds: form.getAll('skillIds').map(String), texts: { vi: courseText(form, 'vi'), en: courseText(form, 'en') },
   };
   await guard(`/admin/courses/${id ?? 'new'}`, async () => `/admin/courses/${await contentAdmin.saveCourse(actor, input)}?saved=1`);
+}
+
+const resourceText = (f: FormData, l: string): ResourceTextInput => ({
+  title: str(f, `${l}.title`), slug: str(f, `${l}.slug`), description: str(f, `${l}.description`), setupGuide: str(f, `${l}.setupGuide`),
+});
+
+export async function saveResourceAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'EDITOR');
+  const id = str(form, 'id') || undefined;
+  const input: ResourceInput = {
+    id,
+    kind: str(form, 'kind') || 'REPO',
+    repoUrl: str(form, 'repoUrl') || null,
+    license: str(form, 'license') || null,
+    isProLibrary: form.get('isProLibrary') === 'on',
+    status: (str(form, 'status') || 'DRAFT') as ResourceInput['status'],
+    priceVnd: Number(str(form, 'priceVnd') || 0),
+    driveUrl: str(form, 'driveUrl') || null,
+    driveFileId: str(form, 'driveFileId') || null,
+    driveFileName: str(form, 'driveFileName') || null,
+    texts: { vi: resourceText(form, 'vi'), en: resourceText(form, 'en') },
+  };
+  await guard(`/admin/resources/${id ?? 'new'}`, async () => `/admin/resources/${await contentAdmin.saveResource(actor, input)}?saved=1`);
 }
 
 export async function saveLessonAction(form: FormData) {
@@ -104,6 +143,42 @@ export async function deleteLessonAction(form: FormData) {
   const actor = await requireRole('ADMIN');
   const courseId = str(form, 'courseId');
   await guard(`/admin/courses/${courseId}`, () => contentAdmin.deleteLesson(actor, str(form, 'id')));
+}
+
+const postText = (f: FormData, l: string): PostTextInput => ({
+  title: str(f, `${l}.title`),
+  slug: str(f, `${l}.slug`),
+  excerpt: str(f, `${l}.excerpt`),
+  content: str(f, `${l}.content`),
+  metaTitle: str(f, `${l}.metaTitle`) || null,
+  metaDesc: str(f, `${l}.metaDesc`) || null,
+});
+
+export async function savePostAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'EDITOR');
+  const id = str(form, 'id') || undefined;
+  const input: PostInput = {
+    id,
+    categoryId: str(form, 'categoryId') || null,
+    goal: str(form, 'goal') || null,
+    coverUrl: str(form, 'coverUrl') || null,
+    tags: str(form, 'tags').split(',').map((x) => x.trim()).filter(Boolean),
+    readingMin: Math.max(1, Number(str(form, 'readingMin') || 5)),
+    isFeatured: form.get('isFeatured') === 'on',
+    relatedSkillId: str(form, 'relatedSkillId') || null,
+    status: (str(form, 'status') || 'DRAFT') as PostInput['status'],
+    texts: { vi: postText(form, 'vi'), en: postText(form, 'en') },
+  };
+  await guard(`/admin/posts/${id ?? 'new'}`, async () => `/admin/posts/${await contentAdmin.savePost(actor, input)}?saved=1`);
+}
+
+export async function deletePostAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const id = str(form, 'id');
+  await guard(`/admin/posts/${id}`, async () => {
+    await contentAdmin.deletePost(actor, id);
+    return '/admin/posts?saved=1';
+  });
 }
 
 export async function saveProductAction(form: FormData) {
@@ -135,4 +210,57 @@ export async function createCouponAction(form: FormData) {
 export async function toggleCouponAction(form: FormData) {
   const actor = await requireRole('ADMIN');
   await guard('/admin/coupons', () => contentAdmin.setCouponActive(actor, str(form, 'id'), str(form, 'active') === '1'));
+}
+
+export async function refundOrderAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const orderId = str(form, 'orderId');
+  const note = str(form, 'note');
+  await guard('/admin/orders', async () => {
+    await backofficeService.refundOrder(actor, orderId, note);
+    return '/admin/orders?saved=1';
+  });
+}
+
+const VALID_ROLES: Role[] = ['MEMBER', 'EDITOR', 'SUPPORT', 'ADMIN'];
+
+export async function updateUserRoleAction(form: FormData) {
+  const actor = await requireRole('ADMIN');
+  const userId = str(form, 'userId');
+  const role = str(form, 'role') as Role;
+  if (!userId || !VALID_ROLES.includes(role)) return;
+  await guard('/admin/users', async () => {
+    await backofficeService.updateUserRole(actor, userId, role);
+    return '/admin/users?saved=1';
+  });
+}
+
+const VALID_RESOURCE_TYPES: GrantEntitlementInput['resourceType'][] = ['COURSE', 'SKILL', 'RESOURCE', 'MEMBERSHIP'];
+
+export async function grantEntitlementAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'SUPPORT');
+  const userId = str(form, 'userId');
+  const target = str(form, 'target');
+  const sep = target.indexOf(':');
+  const resourceType = (sep > 0 ? target.slice(0, sep) : target) as GrantEntitlementInput['resourceType'];
+  const resourceId = sep > 0 ? target.slice(sep + 1) : 'PRO';
+  const days = num(form, 'days');
+  const note = str(form, 'note');
+  if (!userId || !resourceId || !VALID_RESOURCE_TYPES.includes(resourceType)) return;
+  const expiresAt = days != null && days > 0 ? new Date(Date.now() + days * 86_400_000) : null;
+  await guard('/admin/users', async () => {
+    await backofficeService.grantEntitlement(actor, { userId, resourceType, resourceId, expiresAt, note });
+    return '/admin/users?saved=1';
+  });
+}
+
+export async function revokeEntitlementAction(form: FormData) {
+  const actor = await requireRole('ADMIN', 'SUPPORT');
+  const entitlementId = str(form, 'entitlementId');
+  const note = str(form, 'note');
+  if (!entitlementId) return;
+  await guard('/admin/users', async () => {
+    await backofficeService.revokeEntitlement(actor, entitlementId, note);
+    return '/admin/users?saved=1';
+  });
 }

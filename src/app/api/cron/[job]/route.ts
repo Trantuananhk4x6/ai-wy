@@ -9,6 +9,7 @@ import { logger } from '@/shared/lib/logger';
 const JOBS: Record<string, () => Promise<unknown>> = {
   'expire-orders': () => commerceJobs.expireOrders(),
   'membership-reminders': () => commerceJobs.remindMemberships(),
+  'retry-drive-grants': () => commerceJobs.retryDriveGrants(),
 };
 
 function authorized(req: Request) {

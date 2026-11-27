@@ -5,6 +5,10 @@ import type { SessionRepository, UserRepository } from '../application/ports';
 
 export function makeUserRepository(db: DbProvider): UserRepository {
   return {
+    async findById(id) {
+      const [u] = await (await db()).select().from(S.users).where(eq(S.users.id, id)).limit(1);
+      return u ?? null;
+    },
     async findByEmail(email) {
       const [u] = await (await db()).select().from(S.users).where(eq(S.users.email, email)).limit(1);
       return u ?? null;
@@ -15,6 +19,12 @@ export function makeUserRepository(db: DbProvider): UserRepository {
     },
     async recordConsents(userId, types, version) {
       await (await db()).insert(S.consents).values(types.map((type) => ({ userId, type, version })));
+    },
+    async updateProfile(userId, data) {
+      await (await db()).update(S.users).set({ name: data.name, profession: data.profession }).where(eq(S.users.id, userId));
+    },
+    async updatePassword(userId, passwordHash) {
+      await (await db()).update(S.users).set({ passwordHash }).where(eq(S.users.id, userId));
     },
   };
 }

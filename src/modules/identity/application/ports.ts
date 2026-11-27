@@ -1,12 +1,15 @@
 import type { Role } from '../domain/user';
 
-export interface UserRecord { id: string; email: string; name: string; role: Role; passwordHash: string | null }
+export interface UserRecord { id: string; email: string; name: string; role: Role; passwordHash: string | null; profession: string | null }
 export interface SessionRecord { id: string; userId: string; createdAt: Date; expiresAt: Date }
 
 export interface UserRepository {
+  findById(id: string): Promise<UserRecord | null>;
   findByEmail(email: string): Promise<UserRecord | null>;
-  create(input: { name: string; email: string; passwordHash: string; preferredLocale: string }): Promise<UserRecord>;
+  create(input: { name: string; email: string; passwordHash: string | null; preferredLocale: string }): Promise<UserRecord>;
   recordConsents(userId: string, types: string[], version: string): Promise<void>;
+  updateProfile(userId: string, data: { name: string; profession: string | null }): Promise<void>;
+  updatePassword(userId: string, passwordHash: string): Promise<void>;
 }
 export interface SessionRepository {
   listActive(userId: string): Promise<SessionRecord[]>;

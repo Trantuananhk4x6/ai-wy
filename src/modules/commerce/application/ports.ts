@@ -1,5 +1,6 @@
 import type { GrantType, OrderStatus, ProductRef, ProductType } from '../domain/order';
 import type { CouponRule } from '../domain/coupon';
+import type { DeliveredDriveLink } from './drive-delivery.service';
 
 export interface OrderRecord { id: string; code: string; userId: string; status: OrderStatus; subtotalVnd: number; discountVnd: number; couponCode: string | null; totalVnd: number; paidVnd: number; expiresAt: Date; createdAt: Date; paidAt: Date | null; note: string | null; locale: string }
 export interface CartProduct { productId: string; type: ProductType; name: string; price: number; listPrice: number; ref: ProductRef }
@@ -55,4 +56,8 @@ export interface OrderMailReader {
 export interface NotificationLog { tryMark(key: string): Promise<boolean> }
 export interface MembershipReader {
   expiringBetween(from: Date, to: Date): Promise<{ entitlementId: string; email: string; name: string; locale: string; expiresAt: Date }[]>;
+}
+export interface DriveDeliverer {
+  deliverForOrder(orderId: string): Promise<DeliveredDriveLink[]>;
+  retryFailed?(limit?: number): Promise<{ retried: number; granted: number; failed: number }>;
 }

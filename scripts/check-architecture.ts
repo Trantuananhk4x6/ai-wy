@@ -38,8 +38,8 @@ function targetPath(spec: string, from: string): string | null {
   return null; // package npm
 }
 
-const SERVER_PKGS = /^(next\/(headers|cache|server)|drizzle-orm|pg$|@electric-sql\/pglite|server-only|bcryptjs|jose|qrcode)/;
-const FRAMEWORK = /^(next(\/|$)|react(\/|$)|react-dom|next-intl|drizzle-orm|pg$|@electric-sql|server-only|bcryptjs|jose|qrcode)/;
+const SERVER_PKGS = /^(next\/(headers|cache|server)|drizzle-orm|@libsql\/client|pg$|@electric-sql\/pglite|server-only|bcryptjs|jose|qrcode)/;
+const FRAMEWORK = /^(next(\/|$)|react(\/|$)|react-dom|next-intl|drizzle-orm|@libsql\/client|pg$|@electric-sql|server-only|bcryptjs|jose|qrcode)/;
 
 const errors: string[] = [];
 const fail = (file: string, spec: string, why: string) => errors.push(`✗ ${relative(process.cwd(), file)}\n    import "${spec}"\n    → ${why}`);

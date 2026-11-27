@@ -28,5 +28,10 @@ export function makeLearningService(d: { courses: CoursePort; progress: Progress
       if (ok) await d.progress.markCompleted(userId, lessonId);
       return ok;
     },
+
+    async myCoursesProgress(userId: string, courseIds: string[], locale: string) {
+      if (!courseIds.length) return [];
+      return d.progress.courseProgressForUser(userId, courseIds, locale);
+    },
   };
 }

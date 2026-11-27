@@ -7,6 +7,8 @@ import { routing } from '@/shared/i18n/routing';
 import { Header } from '@/app/_shell/Header';
 import { Footer } from '@/app/_shell/Footer';
 import { AlternatesProvider } from '@/shared/ui/Alternates';
+import { AmbientBackdrop } from '@/shared/ui/Motion';
+import { AiConcierge } from '@/modules/assistant/ui/AiConcierge';
 import { siteUrl, jsonLd } from '@/shared/lib/seo';
 
 export function generateStaticParams() {
@@ -46,17 +48,22 @@ export default async function LocaleLayout({ children, params }: { children: Rea
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Bricolage+Grotesque:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+        />
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(org)} />
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(site)} />
       </head>
       <body className="min-h-screen flex flex-col">
         <div className="bg-aurora" aria-hidden />
+        <AmbientBackdrop />
         <NextIntlClientProvider>
           <AlternatesProvider>
             <Header />
             <main className="flex-1">{children}</main>
             <Footer />
+            <AiConcierge />
           </AlternatesProvider>
         </NextIntlClientProvider>
       </body>

@@ -15,12 +15,17 @@ export const routing = defineRouting({
     '/pricing': { vi: '/bang-gia', en: '/pricing' },
     '/bundles/[slug]': { vi: '/combo/[slug]', en: '/bundles/[slug]' },
     '/resources': { vi: '/tai-nguyen', en: '/resources' },
+    '/blog': { vi: '/bai-viet', en: '/blog' },
+    '/blog/[slug]': { vi: '/bai-viet/[slug]', en: '/blog/[slug]' },
     '/tools/need-ai': { vi: '/cong-cu/co-can-ai-khong', en: '/tools/do-i-need-ai' },
     '/cart': { vi: '/gio-hang', en: '/cart' },
     '/checkout/[code]': { vi: '/thanh-toan/[code]', en: '/checkout/[code]' },
     '/account': { vi: '/tai-khoan', en: '/account' },
     '/login': { vi: '/dang-nhap', en: '/login' },
     '/register': { vi: '/dang-ky', en: '/register' },
+    '/terms': { vi: '/dieu-khoan', en: '/terms' },
+    '/privacy': { vi: '/bao-mat', en: '/privacy' },
+    '/refund': { vi: '/hoan-tien', en: '/refund' },
   },
 });
 

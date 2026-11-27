@@ -1,10 +1,12 @@
 import { DomainError } from '@/shared/lib/errors';
+import type { Role } from '@/modules/identity/domain/user';
 import type { OrderStatus } from '@/modules/commerce/domain/order';
+import { normalizeDriveAsset } from '@/modules/commerce/domain/drive';
 import { can, type Permission } from '../domain/permissions';
-import type { Actor, AdminUow, BackofficeRepository, PaymentQueries, SkillInput } from './ports';
+import type { Actor, AdminUow, BackofficeRepository, GrantEntitlementInput, PaymentQueries, SkillInput } from './ports';
 
 /** Use case quản trị: kiểm tra quyền ở tầng nghiệp vụ (không chỉ ở giao diện) + ghi nhật ký */
-export function makeBackofficeService(d: { repo: BackofficeRepository; uow: AdminUow; payments: PaymentQueries; onPaid?: (orderId: string) => Promise<void> }) {
+export function makeBackofficeService(d: { repo: BackofficeRepository; uow: AdminUow; payments: PaymentQueries; onPaid?: (orderId: string) => Promise<void>; onRetryDrive?: (orderId: string) => Promise<unknown> }) {
   const assert = (a: Actor, p: Permission) => { if (!can(a.role, p)) throw new DomainError('FORBIDDEN', `${a.role} thiếu quyền ${p}`); };
 
   return {
@@ -61,14 +63,71 @@ export function makeBackofficeService(d: { repo: BackofficeRepository; uow: Admi
       assert(a, 'content.edit');
       if (!input.texts.vi?.title) throw new DomainError('VI_TITLE_REQUIRED');
       const current = input.id ? await d.repo.skillForEdit(input.id) : null;
+      const drive = normalizeDriveAsset({ driveUrl: input.driveUrl, driveFileId: input.driveFileId, driveFileName: input.driveFileName });
       const safe: SkillInput = {
         ...input,
+        ...drive,
         status: can(a.role, 'content.publish') ? input.status : 'REVIEW',
         priceVnd: can(a.role, 'pricing.edit') ? input.priceVnd : current?.priceVnd ?? input.priceVnd,
       };
       const id = await d.repo.saveSkill(safe);
       await d.repo.audit(a.id, input.id ? 'SKILL_UPDATE' : 'SKILL_CREATE', 'skill', id, { status: safe.status });
       return id;
+    },
+
+    async retryOrderDrive(a: Actor, orderId: string) {
+      assert(a, 'orders.confirm');
+      const res = await d.onRetryDrive?.(orderId);
+      await d.repo.audit(a.id, 'ORDER_RETRY_DRIVE', 'order', orderId);
+      return res;
+    },
+
+    async refundOrder(a: Actor, orderId: string, note: string) {
+      assert(a, 'orders.refund');
+      if (note.trim().length < 3) throw new DomainError('NOTE_REQUIRED');
+      const cleanNote = note.trim();
+      const ok = await d.uow((r) => r.refundOrder(orderId, cleanNote));
+      if (ok) await d.repo.audit(a.id, 'ORDER_REFUND', 'order', orderId, { note: cleanNote });
+      return ok;
+    },
+
+    async users(a: Actor, limit?: number) {
+      assert(a, 'audit.view');
+      return d.repo.users(limit);
+    },
+
+    async updateUserRole(a: Actor, userId: string, role: Role) {
+      assert(a, 'audit.view');
+      if (userId === a.id && role !== 'ADMIN') throw new DomainError('CANNOT_DEMOTE_SELF');
+      await d.repo.updateUserRole(userId, role);
+      await d.repo.audit(a.id, 'USER_ROLE_UPDATE', 'user', userId, { role });
+    },
+
+    async grantEntitlement(a: Actor, input: GrantEntitlementInput) {
+      assert(a, 'orders.confirm');
+      if (input.note.trim().length < 2) throw new DomainError('NOTE_REQUIRED');
+      const cleanNote = input.note.trim();
+      const id = await d.repo.grantEntitlement({ ...input, note: cleanNote });
+      await d.repo.audit(a.id, 'ENTITLEMENT_GRANT', 'entitlement', id, {
+        userId: input.userId,
+        resourceType: input.resourceType,
+        resourceId: input.resourceId,
+        expiresAt: input.expiresAt,
+        note: cleanNote,
+      });
+      return id;
+    },
+
+    async revokeEntitlement(a: Actor, entitlementId: string, note: string) {
+      assert(a, 'orders.confirm');
+      const cleanNote = note.trim() || `Thu hồi bởi ${a.email}`;
+      await d.repo.revokeEntitlement(entitlementId, cleanNote);
+      await d.repo.audit(a.id, 'ENTITLEMENT_REVOKE', 'entitlement', entitlementId, { note: cleanNote });
+    },
+
+    async auditLogs(a: Actor, limit?: number) {
+      assert(a, 'audit.view');
+      return d.repo.auditLogs(limit);
     },
   };
 }
