@@ -752,5 +752,21 @@
     "err_REWARD_SKILL_NOT_FOUND": "That skill does not exist or is not sold separately.",
     "err_REWARD_SKILL_TOO_EXPENSIVE": "That skill is above the {max} reward cap. Please pick another one.",
     "err_REWARD_SKILL_OWNED": "You already own that skill, please pick another one."
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Search skills, courses, resources…",
+    "resultsFor": "Results for “{q}”",
+    "count": "{n} result(s)",
+    "empty": "Nothing matches “{q}”.",
+    "emptyHint": "Try a shorter keyword, or search by your job (accounting, marketing, sales).",
+    "askAi": "Ask the AI assistant",
+    "seeAll": "See all results",
+    "kind_skill": "Skills",
+    "kind_course": "Courses",
+    "kind_resource": "Resources",
+    "kind_bundle": "Bundles",
+    "kind_post": "Articles",
+    "typeToSearch": "Type to search the whole catalogue."
   }
 }

@@ -1,11 +1,60 @@
-import { stripDiacritics } from '@/shared/lib/format';
 import { savingsPercent } from '@/modules/commerce/domain/pricing';
 import { visiblePrompt } from '../domain/prompt-visibility';
+import { groupByKind, rankSearch, type SearchDoc } from '../domain/search';
 import type { AccessChecker, CatalogRepository } from './ports';
 
 /** Use case đọc catalog: ghép dữ liệu + quyền của người xem thành “view” cho trang */
+/** Bộ nhớ đệm danh mục cho tìm kiếm, theo ngôn ngữ. Sống ngắn để skill mới lên nhanh. */
+const SEARCH_CACHE_MS = 60_000;
+
 export function makeCatalogService(repo: CatalogRepository, access: AccessChecker) {
   const owned = async (userId?: string | null) => (userId ? access.ownedKeys(userId) : new Set<string>());
+
+  const searchCache = new Map<string, { at: number; docs: SearchDoc[] }>();
+
+  /** Gom mọi loại nội dung công khai thành một dạng chung để chấm điểm */
+  async function docsFor(locale: string): Promise<SearchDoc[]> {
+    const cached = searchCache.get(locale);
+    if (cached && Date.now() - cached.at < SEARCH_CACHE_MS) return cached.docs;
+
+    const [skills, courses, resources, bundles, posts] = await Promise.all([
+      repo.skills(locale), repo.courses(locale), repo.resources(locale), repo.bundles(locale), repo.posts(locale),
+    ]);
+
+    const docs: SearchDoc[] = [
+      ...skills.map((s) => ({
+        kind: 'skill' as const, id: s.id, title: s.title, summary: s.summary,
+        keywords: [s.categoryName ?? '', ...s.goals, ...(s.aiTools ?? [])].filter(Boolean),
+        url: `/${locale}/${locale === 'vi' ? 'ky-nang' : 'skills'}/${s.slug}`,
+        isFree: s.accessMode === 'FREE', priceVnd: s.price?.price ?? null,
+      })),
+      ...courses.map((c) => ({
+        kind: 'course' as const, id: c.id, title: c.title, summary: c.subtitle, keywords: [],
+        url: `/${locale}/${locale === 'vi' ? 'khoa-hoc' : 'courses'}/${c.slug}`,
+        priceVnd: c.price?.price ?? null,
+      })),
+      ...resources.map((r) => ({
+        kind: 'resource' as const, id: r.id, title: r.title, summary: r.description,
+        keywords: [r.kind, r.license ?? ''].filter(Boolean),
+        url: `/${locale}/${locale === 'vi' ? 'tai-nguyen' : 'resources'}`,
+        priceVnd: r.price?.price ?? null,
+      })),
+      ...bundles.map((b) => ({
+        kind: 'bundle' as const, id: b.id, title: b.name, summary: b.description,
+        keywords: b.parts.map((p) => p.title),
+        url: `/${locale}/${locale === 'vi' ? 'combo' : 'bundles'}/${b.slug}`,
+        priceVnd: b.price,
+      })),
+      ...posts.map((p) => ({
+        kind: 'post' as const, id: p.id, title: p.title, summary: p.excerpt,
+        keywords: [p.goal ?? '', ...(p.tags ?? [])].filter(Boolean),
+        url: `/${locale}/${locale === 'vi' ? 'bai-viet' : 'blog'}/${p.slug}`,
+      })),
+    ];
+
+    searchCache.set(locale, { at: Date.now(), docs });
+    return docs;
+  }
 
   return {
     categories: repo.categories,
@@ -96,15 +145,20 @@ export function makeCatalogService(repo: CatalogRepository, access: AccessChecke
       return repo.postBySlug(locale, slug);
     },
 
-    /** Tìm có dấu/không dấu (FR-CAT-10). >5.000 mục → chuyển sang Meilisearch/Typesense, giữ nguyên chữ ký hàm. */
-    async search(locale: string, q: string) {
-      const needle = stripDiacritics(q).trim().slice(0, 80);
-      const [skills, courses] = await Promise.all([repo.skills(locale), repo.courses(locale)]);
-      const match = (s: string) => !needle || needle.split(/\s+/).every((w) => stripDiacritics(s).includes(w));
-      return {
-        courses: courses.filter((c) => match(`${c.title} ${c.subtitle}`)),
-        skills: skills.filter((s) => match(`${s.title} ${s.summary} ${s.categoryName ?? ''} ${s.goals.join(' ')}`)),
-      };
+    /**
+     * Tìm kiếm toàn danh mục (FR-CAT-10): skill, khóa học, tài nguyên, combo, bài viết.
+     *
+     * Dữ liệu đọc một lần rồi giữ trong bộ nhớ tiến trình 60 giây: gõ phím nào cũng
+     * đọc lại cả danh mục thì mỗi lượt gõ là vài lượt gọi mạng tới Turso.
+     * Xếp hạng do `domain/search.ts` lo, hàm này chỉ gom dữ liệu.
+     *
+     * Khi danh mục vượt vài nghìn mục: chuyển sang bảng ảo FTS5 của SQLite, thay
+     * phần `docsFor` bên dưới và giữ nguyên chữ ký hàm này.
+     */
+    async search(locale: string, q: string, limit = 20) {
+      const docs = await docsFor(locale);
+      const hits = rankSearch(docs, q, limit);
+      return { hits, groups: groupByKind(hits), total: hits.length };
     },
 
     titlesByIds: repo.titlesByIds,

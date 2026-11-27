@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { Search } from 'lucide-react';
 
-type Hit = { type: 'skill' | 'course'; title: string; url: string; summary: string };
+type Kind = 'skill' | 'course' | 'resource' | 'bundle' | 'post';
+type Hit = { type: Kind; title: string; url: string; summary: string; isFree: boolean };
 
 /** Tìm nhanh ⌘K / Ctrl+K, có tab loại và điều hướng bằng bàn phím (FR-CAT-10) */
 export function SearchPalette({ placeholder }: { placeholder: string }) {
   const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<'all' | 'skill' | 'course'>('all');
+  const [tab, setTab] = useState<'all' | Kind>('all');
   const [hits, setHits] = useState<Hit[]>([]);
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -30,14 +31,18 @@ export function SearchPalette({ placeholder }: { placeholder: string }) {
     const id = setTimeout(async () => {
       try {
         const r = await fetch(`/api/search?locale=${locale}&q=${encodeURIComponent(q)}`, { signal: c.signal });
-        setHits(await r.json()); setActive(0);
+        const body = await r.json() as { hits?: Hit[] };
+        setHits(Array.isArray(body.hits) ? body.hits : []); setActive(0);
       } catch { /* bỏ qua */ }
     }, 150);
     return () => { clearTimeout(id); c.abort(); };
   }, [q, open, locale]);
 
   const shown = hits.filter((h) => tab === 'all' || h.type === tab);
-  const labels = locale === 'vi' ? { all: 'Tất cả', skill: 'Skill', course: 'Khóa học', none: 'Không có kết quả' } : { all: 'All', skill: 'Skills', course: 'Courses', none: 'No results' };
+  const labels = locale === 'vi'
+    ? { all: 'Tất cả', skill: 'Skill', course: 'Khóa học', resource: 'Tài nguyên', bundle: 'Combo', post: 'Bài viết', none: 'Không có kết quả', seeAll: 'Xem tất cả kết quả' }
+    : { all: 'All', skill: 'Skills', course: 'Courses', resource: 'Resources', bundle: 'Bundles', post: 'Articles', none: 'No results', seeAll: 'See all results' };
+  const searchPath = `/${locale}/${locale === 'vi' ? 'tim-kiem' : 'search'}?q=${encodeURIComponent(q)}`;
 
   return (
     <>
@@ -54,11 +59,12 @@ export function SearchPalette({ placeholder }: { placeholder: string }) {
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, shown.length - 1)); }
                   if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-                  if (e.key === 'Enter' && shown[active]) window.location.href = shown[active].url;
+                  // Enter khi chua chon gi -> sang trang ket qua day du, khong de nguoi dung cut duong
+                  if (e.key === 'Enter') window.location.href = shown[active]?.url ?? searchPath;
                 }} />
             </div>
             <div className="flex gap-1 px-3 pt-3 text-xs">
-              {(['all', 'skill', 'course'] as const).map((k) => (
+              {(['all', 'skill', 'course', 'bundle', 'resource', 'post'] as const).map((k) => (
                 <button key={k} onClick={() => setTab(k)} className={`rounded-full px-3 py-1 ${tab === k ? 'bg-cyan/15 text-cyan' : 'text-mute hover:text-ink'}`}>{labels[k]}</button>
               ))}
             </div>
@@ -67,13 +73,18 @@ export function SearchPalette({ placeholder }: { placeholder: string }) {
               {shown.map((h, i) => (
                 <li key={h.url}>
                   <a href={h.url} onMouseEnter={() => setActive(i)} className={`block rounded-lg px-3 py-2.5 ${i === active ? 'bg-white/8' : ''}`}>
-                    <span className="text-[10px] uppercase tracking-wider text-cyan">{h.type === 'skill' ? labels.skill : labels.course}</span>
+                    <span className="text-[10px] uppercase tracking-wider text-cyan">{labels[h.type]}</span>
                     <div className="font-medium">{h.title}</div>
                     <div className="line-clamp-1 text-xs text-mute">{h.summary}</div>
                   </a>
                 </li>
               ))}
             </ul>
+            {q.trim() && (
+              <a href={searchPath} className="block border-t border-white/10 px-4 py-3 text-center text-xs text-cyan hover:bg-white/5">
+                {labels.seeAll} →
+              </a>
+            )}
           </div>
         </div>
       )}

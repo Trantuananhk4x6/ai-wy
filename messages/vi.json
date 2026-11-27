@@ -752,5 +752,21 @@
     "err_REWARD_SKILL_NOT_FOUND": "Skill không tồn tại hoặc không bán lẻ.",
     "err_REWARD_SKILL_TOO_EXPENSIVE": "Skill này vượt mức thưởng {max}. Hãy chọn skill khác.",
     "err_REWARD_SKILL_OWNED": "Bạn đã có skill này rồi, hãy chọn skill khác."
+  },
+  "search": {
+    "title": "Tìm kiếm",
+    "placeholder": "Tìm skill, khóa học, tài nguyên…",
+    "resultsFor": "Kết quả cho “{q}”",
+    "count": "{n} kết quả",
+    "empty": "Không tìm thấy gì khớp “{q}”.",
+    "emptyHint": "Thử từ khóa ngắn hơn, hoặc gõ theo nghề của bạn (kế toán, marketing, bán hàng).",
+    "askAi": "Hỏi trợ lý AI",
+    "seeAll": "Xem tất cả kết quả",
+    "kind_skill": "Skill",
+    "kind_course": "Khóa học",
+    "kind_resource": "Tài nguyên",
+    "kind_bundle": "Combo",
+    "kind_post": "Bài viết",
+    "typeToSearch": "Gõ để tìm trong toàn bộ danh mục."
   }
 }

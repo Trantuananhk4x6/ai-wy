@@ -27,6 +27,8 @@ export const routing = defineRouting({
     '/privacy': { vi: '/bao-mat', en: '/privacy' },
     '/refund': { vi: '/hoan-tien', en: '/refund' },
 
+    '/search': { vi: '/tim-kiem', en: '/search' },
+
     // Giai đoạn 3
     '/referrals': { vi: '/moi-ban', en: '/referrals' },
     '/achievements': { vi: '/thanh-tich', en: '/achievements' },
