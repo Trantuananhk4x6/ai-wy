@@ -4,7 +4,7 @@ import { redirect } from '@/shared/i18n/navigation';
 import { isDomainError } from '@/shared/lib/errors';
 import type { Locale } from '@/shared/i18n/routing';
 import { getCurrentUser } from '@/modules/identity';
-import { checkoutService } from './index';
+import { checkoutService, refundService } from './index';
 
 const toCart = (locale: Locale, error?: string) => redirect({ href: { pathname: '/cart', query: error ? { error } : {} }, locale });
 
@@ -32,6 +32,26 @@ export async function applyCouponAction(form: FormData) {
 
 export async function removeCouponAction() {
   await checkoutService.removeCoupon();
+}
+
+/** UC-16: học viên gửi yêu cầu hoàn tiền từ trang tài khoản */
+export async function requestRefundAction(form: FormData) {
+  const locale = (await getLocale()) as Locale;
+  const user = await getCurrentUser();
+  if (!user) return redirect({ href: '/login', locale });
+  try {
+    await refundService.request(user.id, {
+      orderCode: String(form.get('orderCode') || ''),
+      reason: String(form.get('reason') || ''),
+      reasonDetail: String(form.get('reasonDetail') || ''),
+      bankAccount: String(form.get('bankAccount') || ''),
+      bankName: String(form.get('bankName') || ''),
+    });
+  } catch (e) {
+    if (isDomainError(e)) return redirect({ href: { pathname: '/account', query: { refundError: e.code } }, locale });
+    throw e;
+  }
+  redirect({ href: { pathname: '/account', query: { refund: 'requested' } }, locale });
 }
 
 export async function checkoutAction(form: FormData) {

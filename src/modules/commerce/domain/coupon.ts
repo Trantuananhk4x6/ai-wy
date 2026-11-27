@@ -2,17 +2,26 @@
 export interface CouponRule {
   code: string; percentOff: number | null; amountOff: number | null; minSubtotalVnd: number;
   maxUses: number | null; used: number; onePerUser: boolean; validFrom: Date | null; validTo: Date | null; isActive: boolean;
+  /** Mã riêng của một người (thưởng giới thiệu, đổi XP). null = mã dùng chung. */
+  assignedUserId: string | null;
 }
 
-export type CouponError = 'COUPON_NOT_FOUND' | 'COUPON_INACTIVE' | 'COUPON_NOT_STARTED' | 'COUPON_EXPIRED' | 'COUPON_USED_UP' | 'COUPON_ALREADY_USED' | 'COUPON_MIN_SUBTOTAL';
+export type CouponError = 'COUPON_NOT_FOUND' | 'COUPON_INACTIVE' | 'COUPON_NOT_STARTED' | 'COUPON_EXPIRED' | 'COUPON_USED_UP' | 'COUPON_ALREADY_USED' | 'COUPON_MIN_SUBTOTAL' | 'COUPON_NOT_YOURS';
 
 export const normalizeCode = (c: string) => c.trim().toUpperCase().replace(/\s+/g, '');
 
-/** Tính số tiền giảm; không bao giờ giảm quá tạm tính (tổng không âm) */
-export function evaluateCoupon(c: CouponRule | null, subtotal: number, usedByUser: boolean, now = new Date()):
+/**
+ * Tính số tiền giảm; không bao giờ giảm quá tạm tính (tổng không âm).
+ *
+ * `userId` là tham số BẮT BUỘC (cho null khi khách chưa đăng nhập) để không nơi
+ * nào áp mã mà bỏ qua việc kiểm `assignedUserId` – mã riêng của người khác phải
+ * bị từ chối, nếu không ai biết mã cũng dùng được mã thưởng của người ta.
+ */
+export function evaluateCoupon(c: CouponRule | null, subtotal: number, usedByUser: boolean, userId: string | null, now = new Date()):
   { ok: true; discount: number } | { ok: false; error: CouponError } {
   if (!c) return { ok: false, error: 'COUPON_NOT_FOUND' };
   if (!c.isActive) return { ok: false, error: 'COUPON_INACTIVE' };
+  if (c.assignedUserId != null && c.assignedUserId !== userId) return { ok: false, error: 'COUPON_NOT_YOURS' };
   if (c.validFrom && c.validFrom > now) return { ok: false, error: 'COUPON_NOT_STARTED' };
   if (c.validTo && c.validTo < now) return { ok: false, error: 'COUPON_EXPIRED' };
   if (c.maxUses != null && c.used >= c.maxUses) return { ok: false, error: 'COUPON_USED_UP' };

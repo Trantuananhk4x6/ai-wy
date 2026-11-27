@@ -5,7 +5,9 @@ import { logoutAction } from '@/modules/identity/actions';
 import { ProfileSettings } from '@/modules/identity/ui/ProfileSettings';
 import { accessService } from '@/modules/access';
 import { catalogService } from '@/modules/catalog';
-import { checkoutService, driveDeliveryService } from '@/modules/commerce';
+import { checkoutService, driveDeliveryService, refundService } from '@/modules/commerce';
+import { requestRefundAction } from '@/modules/commerce/actions';
+import { REFUND_REASON_LIST, isOpenRefund } from '@/modules/commerce/domain/refund';
 import { learningService } from '@/modules/learning';
 import { formatVnd } from '@/shared/lib/format';
 import { Link, redirect } from '@/shared/i18n/navigation';
@@ -15,15 +17,25 @@ import { ArrowRight, BookOpen, ExternalLink, FolderGit2, Play, Sparkles } from '
 
 export const metadata: Metadata = { robots: { index: false } };
 
-export default async function AccountPage({ params }: { params: Promise<{ locale: Locale }> }) {
+type Search = { refund?: string; refundError?: string; refundFor?: string };
+
+export default async function AccountPage(
+  { params, searchParams }: { params: Promise<{ locale: Locale }>; searchParams: Promise<Search> },
+) {
   const { locale } = await params;
   setRequestLocale(locale);
   const user = await getCurrentUser();
   if (!user) return redirect({ href: '/login', locale });
+  const q = await searchParams;
   const t = await getTranslations('account');
+  const tr = await getTranslations('refund');
   const tc = await getTranslations('common');
   const nav = await getTranslations('nav');
   const f = await getFormatter();
+
+  const refunds = await refundService.myRequests(user.id);
+  // Mỗi đơn chỉ được một yêu cầu đang mở – đơn đã có thì không hiện nút gửi nữa
+  const openRefundCodes = new Set(refunds.filter((r) => isOpenRefund(r.status)).map((r) => r.orderCode));
 
   const [lib, orders, driveGrants, freeSkills] = await Promise.all([
     accessService.library(user.id),
@@ -31,6 +43,12 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
     driveDeliveryService.grantsForUser(user.id),
     catalogService.listSkills(locale, { mode: 'free', userId: user.id }),
   ]);
+
+  // Chỉ mở form cho đơn ĐÃ TRẢ của chính người này và chưa có yêu cầu đang mở:
+  // không tin tham số trên URL.
+  const refundForOrder = q.refundFor
+    ? orders.find((o) => o.code === q.refundFor && o.status === 'PAID' && !openRefundCodes.has(o.code)) ?? null
+    : null;
 
   const [{ skills, resources }, courseProgress] = await Promise.all([
     catalogService.titlesByIds(locale, lib.courseIds, lib.skillIds, lib.resourceIds),
@@ -221,11 +239,99 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
                   <td className="px-4 py-3 text-mute">{f.dateTime(o.createdAt, { dateStyle: 'short', timeStyle: 'short' })}</td>
                   <td className="px-4 py-3 tabular-nums">{formatVnd(o.totalVnd, locale)}</td>
                   <td className="px-4 py-3"><Badge tone={o.status === 'PAID' ? 'ok' : o.status === 'PENDING' ? 'amber' : 'mute'}>{t(`status_${o.status}` as 'status_PAID')}</Badge></td>
-                  <td className="px-4 py-3 text-right">{o.status === 'PENDING' && <Link href={{ pathname: '/checkout/[code]', params: { code: o.code } }} className="text-cyan hover:underline">QR →</Link>}</td>
+                  <td className="px-4 py-3 text-right">
+                    {o.status === 'PENDING' && <Link href={{ pathname: '/checkout/[code]', params: { code: o.code } }} className="text-cyan hover:underline">QR →</Link>}
+                    {/* Quá 7 ngày vẫn cho gửi (UC-16 luồng 2a): CSKH từ chối kèm lý do, học viên còn được phản hồi */}
+                    {o.status === 'PAID' && !openRefundCodes.has(o.code) && (
+                      <Link href={{ pathname: '/account', query: { refundFor: o.code } }} className="text-xs text-mute hover:text-ink">
+                        {t('requestRefund')}
+                      </Link>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Hoàn tiền (UC-16) */}
+      <h2 className="font-display mb-1 mt-10 text-xl font-bold">{t('refunds')}</h2>
+      <p className="mb-3 text-sm text-mute">{tr('policyNote')}</p>
+
+      {q.refund === 'requested' && (
+        <p className="mb-3 rounded-lg border border-ok/30 bg-ok/10 p-3 text-sm text-ok">{t('refundSubmitted')}</p>
+      )}
+      {q.refundError && (
+        <p role="alert" className="mb-3 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
+          {tr(`err_${q.refundError}` as 'err_NOT_FOUND')}
+        </p>
+      )}
+
+      {/* Form chỉ hiện khi người dùng bấm "Yêu cầu hoàn tiền" ở một đơn cụ thể */}
+      {refundForOrder && (
+        <form action={requestRefundAction} className="glass mb-4 space-y-3 p-5">
+          <input type="hidden" name="orderCode" value={refundForOrder.code} />
+          <h3 className="text-sm font-semibold">{tr('formTitle', { code: refundForOrder.code })}</h3>
+
+          <label className="block">
+            <span className="text-xs text-mute">{tr('reason')}</span>
+            <select name="reason" required className="input mt-1 w-full max-w-sm text-sm">
+              {REFUND_REASON_LIST.map((r) => (
+                <option key={r} value={r}>{tr(`reason_${r}` as 'reason_OTHER')}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-xs text-mute">{tr('reasonDetail')}</span>
+            <textarea name="reasonDetail" rows={2} className="input mt-1 w-full text-sm" />
+            <span className="mt-1 block text-xs text-mute">{tr('reasonDetailHint')}</span>
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs text-mute">{tr('bankAccount')}</span>
+              <input name="bankAccount" required inputMode="numeric" className="input mt-1 w-full text-sm" />
+              <span className="mt-1 block text-xs text-mute">{tr('bankAccountHint')}</span>
+            </label>
+            <label className="block">
+              <span className="text-xs text-mute">{tr('bankName')}</span>
+              <input name="bankName" className="input mt-1 w-full text-sm" />
+            </label>
+          </div>
+
+          <button className="btn btn-primary !min-h-9 text-sm">{tr('submit')}</button>
+        </form>
+      )}
+
+      {refunds.length === 0 ? <p className="text-mute">{t('noRefunds')}</p> : (
+        <div className="glass divide-y divide-white/5">
+          {refunds.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-start gap-4 p-4">
+              <div className="min-w-48 flex-1">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm">{r.orderCode}</span>
+                  <Badge tone={r.status === 'REFUNDED' ? 'ok' : r.status === 'REJECTED' ? 'mute' : 'amber'}>
+                    {tr(`status_${r.status}` as 'status_REQUESTED')}
+                  </Badge>
+                </p>
+                <p className="mt-1 text-xs text-mute">
+                  {tr(`reason_${r.reason}` as 'reason_OTHER')} · {tr('requestedAt')} {f.dateTime(r.createdAt, { dateStyle: 'short', timeStyle: 'short' })}
+                </p>
+                {/* Chỉ 4 số cuối – số tài khoản đầy đủ không bao giờ trả về trang này */}
+                {r.bankAccountLast4 && <p className="mt-1 text-xs text-mute">{tr('accountMasked', { last4: r.bankAccountLast4 })}</p>}
+                {r.reviewNote && <p className="mt-1 text-xs text-mute">{tr('reviewNote')}: {r.reviewNote}</p>}
+                {r.refundTxnRef && <p className="mt-1 text-xs text-ok">{tr('txnRef')}: <span className="font-mono">{r.refundTxnRef}</span></p>}
+              </div>
+              <div className="text-right">
+                <p className="tabular-nums font-semibold">{formatVnd(r.approvedVnd ?? r.requestedVnd, locale)}</p>
+                {r.approvedVnd !== null && r.approvedVnd !== r.requestedVnd && (
+                  <p className="text-xs text-mute">{tr('partialNote')}</p>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

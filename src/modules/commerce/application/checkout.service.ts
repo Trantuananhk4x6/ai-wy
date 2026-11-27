@@ -22,7 +22,7 @@ export function makeCheckoutService(d: Deps) {
     if (!code) return null;
     const c = await d.coupons.findByCode(code);
     const used = c && userId ? await d.coupons.usedByUser(c.id, userId) : false;
-    const r = evaluateCoupon(c, subtotal, used);
+    const r = evaluateCoupon(c, subtotal, used, userId ?? null);
     return r.ok ? { code, discount: r.discount, error: null } : { code, discount: 0, error: r.error };
   }
 
@@ -65,7 +65,7 @@ export function makeCheckoutService(d: Deps) {
             let coupon: { id: string } | null = null;
             if (couponCode) {
               const c = await r.coupons.findByCode(couponCode);
-              const v = evaluateCoupon(c, subtotal, c ? await r.coupons.usedByUser(c.id, userId) : false);
+              const v = evaluateCoupon(c, subtotal, c ? await r.coupons.usedByUser(c.id, userId) : false, userId);
               if (!v.ok) throw new DomainError(v.error);
               discount = v.discount; coupon = c;
             }

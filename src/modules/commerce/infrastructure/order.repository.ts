@@ -37,7 +37,8 @@ export function makeOrderRepository(db: DbProvider): OrderRepository {
     },
     async markPaidIfPayable(orderId, paidVnd) {
       const [row] = await (await db()).update(S.orders).set({ status: 'PAID', paidVnd, paidAt: new Date() })
-        .where(and(eq(S.orders.id, orderId), inArray(S.orders.status, ['PENDING', 'PARTIAL', 'EXPIRED']))).returning({ userId: S.orders.userId });
+        .where(and(eq(S.orders.id, orderId), inArray(S.orders.status, ['PENDING', 'PARTIAL', 'EXPIRED'])))
+        .returning({ userId: S.orders.userId, organizationId: S.orders.organizationId });
       return row ?? null;
     },
     async setPartial(orderId, paidVnd) {

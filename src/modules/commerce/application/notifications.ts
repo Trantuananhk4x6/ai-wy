@@ -4,7 +4,21 @@ import type { DriveDeliverer, MailSender, MembershipReader, NotificationLog, Ord
 type Urls = { checkout: (locale: string, code: string) => string; library: (locale: string) => string; pricing: (locale: string) => string };
 
 /** Sự kiện đơn hàng → cấp quyền Google Drive + gửi email. Idempotent để không gửi trùng khi webhook gửi lại */
-export function makeOrderEvents(d: { reader: OrderMailReader; mailer: MailSender; log: NotificationLog; urls: Urls; drive?: DriveDeliverer }): OrderEvents {
+/**
+ * `onPaid` là các việc phụ chạy sau khi đơn thành PAID (ví dụ trả thưởng giới thiệu).
+ * Nhận qua port để commerce không phải biết module nào đang móc vào; mỗi hook được
+ * bọc riêng nên một hook lỗi không chặn hook khác và không làm hỏng đơn đã thanh toán.
+ */
+export function makeOrderEvents(d: {
+  reader: OrderMailReader; mailer: MailSender; log: NotificationLog; urls: Urls; drive?: DriveDeliverer;
+  onPaid?: ((orderId: string) => Promise<unknown>)[];
+}): OrderEvents {
+  async function runPaidHooks(orderId: string) {
+    for (const hook of d.onPaid ?? []) {
+      try { await hook(orderId); } catch { /* việc phụ: bỏ qua, đơn vẫn thành công */ }
+    }
+  }
+
   async function send(kind: 'placed' | 'paid', orderId: string) {
     const driveLinks = kind === 'paid' && d.drive
       ? await d.drive.deliverForOrder(orderId).catch(() => [])
@@ -17,7 +31,9 @@ export function makeOrderEvents(d: { reader: OrderMailReader; mailer: MailSender
   }
   return {
     placed: (id) => send('placed', id).catch(() => {}),
-    paid: (id) => send('paid', id).catch(() => {}),
+    // Hook chạy độc lập với email: email đã gửi trước đó (tryMark) hay mailer lỗi
+    // thì việc trả thưởng vẫn phải được thực hiện.
+    paid: async (id) => { await runPaidHooks(id); await send('paid', id).catch(() => {}); },
   };
 }
 
