@@ -25,6 +25,7 @@ export async function Footer() {
             <li><Link href="/blog" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('blog')}</Link></li>
             <li><Link href="/pricing" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('pricing')}</Link></li>
             <li><Link href="/tools/need-ai" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('tools')}</Link></li>
+            <li><Link href="/leaderboard" className="inline-flex min-h-10 items-center transition-colors hover:text-ink">{nav('leaderboard')}</Link></li>
           </ul>
         </div>
         <div className="text-sm">

@@ -19,8 +19,8 @@ export async function Header() {
     { href: '/blog' as const, label: t('blog') },
     { href: '/pricing' as const, label: t('pricing') },
     { href: '/tools/need-ai' as const, label: t('tools') },
-    // Đường vào trò chơi hóa: /leaderboard là trang công khai, từ đó có link sang /achievements.
-    { href: '/leaderboard' as const, label: t('leaderboard') },
+    // Bảng xếp hạng KHÔNG để ở nav chính: 7 mục làm nhãn vỡ 2 dòng ở 1366px.
+    // Đường vào đặt ở chân trang và từ trang /thanh-tich.
     // TODO(giai đoạn 3): mở lại khi có trang /business. Nghiệp vụ đã xong ở modules/teams.
     // { href: '/business' as const, label: t('business') },
   ];
@@ -41,7 +41,7 @@ export async function Header() {
             <Link
               key={n.href}
               href={n.href}
-              className="rounded-full px-3 py-1.5 font-medium text-mute transition-colors hover:bg-white/[0.07] hover:text-ink"
+              className="whitespace-nowrap rounded-full px-3 py-1.5 font-medium text-mute transition-colors hover:bg-white/[0.07] hover:text-ink"
             >
               {n.label}
             </Link>
@@ -60,12 +60,12 @@ export async function Header() {
             )}
           </Link>
           {user ? (
-            <Link href="/account" className="btn btn-ghost !px-3 !min-h-10 gap-2 text-xs font-semibold" aria-label={t('account')}>
+            <Link href="/account" className="btn btn-ghost !px-3 !min-h-10 gap-2 whitespace-nowrap text-xs font-semibold" aria-label={t('account')}>
               <UserRound size={15} />
               <span className="hidden sm:inline">{t('account')}</span>
             </Link>
           ) : (
-            <Link href="/login" className="hidden sm:inline-flex btn btn-primary !min-h-10 text-sm">{t('login')}</Link>
+            <Link href="/login" className="hidden whitespace-nowrap sm:inline-flex btn btn-primary !min-h-10 text-sm">{t('login')}</Link>
           )}
           <MobileMenu items={nav.map((n) => ({ ...n }))} loginLabel={user ? null : t('login')} />
         </div>

@@ -46,8 +46,8 @@ export function SearchPalette({ placeholder }: { placeholder: string }) {
 
   return (
     <>
-      <button onClick={() => setOpen(true)} className="btn btn-ghost !min-h-9 !px-3 text-xs text-mute" aria-label={placeholder}>
-        <Search size={14} /><span className="hidden md:inline">{placeholder}</span><kbd className="hidden md:inline rounded border border-white/15 px-1.5 text-[10px]">⌘K</kbd>
+      <button onClick={() => setOpen(true)} className="btn btn-ghost !min-h-10 !px-3 whitespace-nowrap text-xs text-mute" aria-label={placeholder}>
+        <Search size={14} /><span className="hidden max-w-40 truncate md:inline">{placeholder}</span><kbd className="hidden md:inline rounded border border-white/15 px-1.5 text-[10px]">⌘K</kbd>
       </button>
       {open && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm p-4 pt-[12vh]" onClick={() => setOpen(false)}>
