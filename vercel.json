@@ -1,9 +1,9 @@
 {
   "crons": [
-    { "path": "/api/cron/expire-orders", "schedule": "*/10 * * * *" },
-    { "path": "/api/cron/retry-drive-grants", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/expire-orders", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/retry-drive-grants", "schedule": "30 17 * * *" },
     { "path": "/api/cron/membership-reminders", "schedule": "0 1 * * *" },
-    { "path": "/api/cron/reconcile-sepay", "schedule": "*/20 * * * *" },
+    { "path": "/api/cron/reconcile-sepay", "schedule": "0 18 * * *" },
     { "path": "/api/cron/streak-reminders", "schedule": "0 13 * * *" }
   ]
 }
